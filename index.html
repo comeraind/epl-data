@@ -3,7 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>英超数据情报中心</title>
+<title>英超数据情报中心 · 球员/球队/赛程数据</title>
+<meta name="description" content="英超 2026/27 赛季球员与球队数据：677 名球员 122 项指标、20 支球队战术风格、xG 预期进球、联赛积分榜、完整赛程，基于 FPL 官方 API 每轮刷新。">
+<meta name="keywords" content="英超,英超数据,FPL,梦幻足球,xG,预期进球,球员数据,积分榜">
+<meta name="author" content="英超数据情报中心">
+<link rel="canonical" href="https://comeraind.github.io/epl-data/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="英超数据情报中心 · 球员/球队/赛程数据">
+<meta property="og:description" content="677 名球员 122 项指标、20 支球队战术风格、xG 预期进球、联赛积分榜，基于 FPL 官方 API。">
+<meta property="og:url" content="https://comeraind.github.io/epl-data/">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="英超数据情报中心">
+<meta name="twitter:description" content="677 名球员 122 项指标、20 支球队战术风格、xG 预期进球、联赛积分榜。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="favicon.png">
 <style>
 :root {
   --primary: #38003c;
@@ -52,6 +66,8 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table-wrap table { width: max-content; min-width: 100%; }
 /* 强制所有表格最小宽度超过常见容器宽度，保证任何屏幕都有横向滚动条 */
 .table-wrap table { min-width: 1600px !important; }
+/* 小屏：表格改卡片式，避免横向滑动 */
+@media (max-width: 768px) { .m-card-table { display: block; } }
 #playerTableContainer table { min-width: 1900px !important; }
 /* 详情弹窗内的2列表格：自然宽度，不强制撑宽 */
 #modal .table-wrap table { min-width: 0 !important; width: auto !important; }
@@ -117,6 +133,65 @@ body.dark-mode .heat-cell { color: #fff; }
   #compareResult > div { flex-direction: column; }
   .stat-card .value { font-size: 22px; }
 }
+
+/* ===== 移动端：宽表格自动转为卡片列表 ===== */
+@media (max-width: 768px) {
+  .table-wrap { overflow-x: visible !important; }
+  .table-wrap table,
+  #playerTableContainer table { min-width: 0 !important; width: 100% !important; }
+  .table-wrap table thead { display: none !important; }
+  .table-wrap table tbody { display: block !important; }
+  .table-wrap table tbody tr {
+    display: block !important;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--primary);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .table-wrap table tbody tr td {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 3px 0 !important;
+    border: none !important;
+    font-size: 13px;
+    text-align: right;
+    width: auto !important;
+    max-width: none !important;
+    white-space: normal;
+  }
+  .table-wrap table tbody tr td::before {
+    content: attr(data-th);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: normal;
+    text-align: left;
+    padding-right: 10px;
+    flex-shrink: 0;
+  }
+  .table-wrap table tbody tr td[data-th=""]::before { content: none; }
+  .freeze-col table tbody tr td:first-child {
+    border-bottom: 1px solid #f0f0f0 !important;
+    padding-bottom: 6px !important;
+    margin-bottom: 4px;
+    font-size: 15px;
+  }
+  .table-wrap .scroll-hint, .scroll-hint { display: none !important; }
+  svg { max-width: 100%; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important; }
+  .stat-card { padding: 14px !important; }
+  .stat-card .value { font-size: 20px !important; }
+  .heatmap { grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)) !important; }
+  .heat-cell { padding: 8px !important; font-size: 11px !important; }
+  nav { -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  main { padding: 12px 10px !important; }
+  #modal .modal-box { width: 96vw !important; max-height: 88vh !important; }
+}
+
 </style>
 </head>
 <body>
@@ -140,10 +215,7 @@ body.dark-mode .heat-cell { color: #fff; }
   <button data-page="rankings">🏆 排行榜</button>
   <button data-page="teams">⚽ 球队分析</button>
   <button data-page="tactics">🧠 战术风格</button>
-  <button data-page="fine" style="display:none">🎯 细粒度数据</button>
-  <button data-page="predict" style="display:none">🔮 预测中心</button>
   <button data-page="schedule">📅 比赛日程</button>
-  <button data-page="content" style="display:none">📝 内容中心</button>
 </nav>
 
 <main>
@@ -268,35 +340,6 @@ body.dark-mode .heat-cell { color: #fff; }
   </div>
 
   <!-- ============ 细粒度（2026-12-02 已下线，Understat 数据源停用） ============ -->
-  <div class="page" id="page-fine" style="display:none">
-    <div class="section-title">球员射门细粒度分析</div>
-    <div class="card">
-      <div class="scroll-hint">左右滑动查看更多</div>
-      <div class="table-wrap max-h freeze-col" id="fineTableContainer" style="max-height:600px;overflow-y:auto;">
-        <table id="fineTable">
-          <thead><tr>
-            <th>球员</th><th>惯用位置</th><th class="num">运动战进球</th><th class="num">定位球进球</th>
-            <th class="num">点球</th><th class="num">禁区内射门</th><th class="num">禁区外射门</th><th class="num">禁区进球</th>
-          </tr></thead>
-          <tbody id="fineTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- ============ 预测中心（2026-12-02 已下线） ============ -->
-  <div class="page" id="page-predict" style="display:none">
-    <div class="section-title">🔮 进化式专有预测（模型版本 <span id="modelVersion"></span>）</div>
-    <div class="cards" id="predictSummary"></div>
-    <div class="section-title">本轮预测</div>
-    <div class="card" id="predictList"></div>
-    <div class="section-title" id="historySectionTitle" style="display:none">📜 历史预测</div>
-    <div class="card" id="predictHistory" style="display:none"></div>
-    <div class="section-title">特征池与模型演化</div>
-    <div class="card" id="modelInfo"></div>
-  </div>
-
-  <!-- ============ 比赛日程 ============ -->
   <div class="page" id="page-schedule">
     <div class="section-title">📅 英超赛程（前5轮）</div>
     <div class="card">
@@ -310,12 +353,6 @@ body.dark-mode .heat-cell { color: #fff; }
   </div>
 
   <!-- ============ 内容中心（2026-12-02 已下线） ============ -->
-  <div class="page" id="page-content" style="display:none">
-    <div class="section-title">📝 内容中心（已下线）</div>
-    <div class="cards" id="contentCards"></div>
-  </div>
-
-
 
 </main>
 
@@ -347,6 +384,22 @@ const TEAM_COLORS = {
 };
 
 // ===== 工具函数 =====
+// ===== 移动端：把表头文字带到每个单元格，便于卡片式显示 =====
+function stampTableHeaders(root) {
+  const scope = root || document;
+  scope.querySelectorAll('table').forEach(tb => {
+    const ths = [...tb.querySelectorAll('thead th')].map(th => th.textContent.trim());
+    if (!ths.length) return;
+    const rows = tb.querySelectorAll('tbody tr');
+    if (!rows.length) return;
+    rows.forEach(tr => {
+      [...tr.children].forEach((td, i) => {
+        if (!td.hasAttribute('data-th')) td.setAttribute('data-th', ths[i] || '');
+      });
+    });
+  });
+}
+
 function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function fmt(v, d=2) { return v == null ? '-' : Number(v).toFixed(d); }
 function fmtPct(v, d=1) { return v == null ? '-' : (Number(v)*100).toFixed(d) + '%'; }
@@ -404,6 +457,8 @@ function badgeDep(v) {
 
 // ===== 初始化 =====
 function init() {
+  // 移动端表格卡片化：任何渲染后自动补齐表头标签
+  setInterval(function () { try { stampTableHeaders(); } catch (e) {} }, 800);
   document.getElementById('dataVersion').textContent = '数据版本: ' + D.summary.data_version;
   const _ts = document.getElementById('dataUpdatedAt');
   if (_ts) _ts.textContent = '数据生成: ' + (D.summary.updated || '—');
@@ -413,17 +468,13 @@ function init() {
   renderLeagueTable();
   renderRankings();
   renderTactics();
-  renderFineTable();
-  renderPredictions();
   renderSchedule();
-  renderContentCenter();
   initDark();
   // 依赖球员数据的部分：球员库后台加载完再渲染，首屏不等它
   ensurePlayers().then(() => {
-    renderSystemStatus();
-    renderPlayerTable();
-    initFilters();
-    renderTeamDetail();
+    [renderSystemStatus, renderPlayerTable, initFilters, renderTeamDetail, stampTableHeaders].forEach(fn => {
+      try { fn(); } catch (e) { console.warn('init step failed:', fn.name, e); }
+    });
   }).catch(showLoadError);
 }
 
@@ -962,12 +1013,6 @@ function renderTactics() {
   document.getElementById('tacticsHeatmap').innerHTML = cells.join('');
 }
 
-// ===== 细粒度（2026-12-02 已下线：Understat 数据源停用，页面隐藏） =====
-function renderFineTable() {
-  const tbody = document.getElementById('fineTableBody');
-  if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="8" style="color:#999">该页面已下线（Understat 数据源已停用，射门细粒度无数据）</td></tr>';
-}
 
 // ===== 导航 =====
 document.querySelectorAll('#mainNav button').forEach(btn => {
@@ -1032,93 +1077,6 @@ function copyText(text, btn) {
   });
 }
 
-// ===== 预测中心（2026-12-02 已下线，页面隐藏；这里加空数据保护，避免报错） =====
-function renderPredictions() {
-  const preds = D.predictions || [];
-  const history = D.prediction_history || [];
-  const model = D.model_info || {};
-  const mvEl = document.getElementById('modelVersion');
-  if (mvEl) mvEl.textContent = model.version || '-';
-  if (!preds.length && !history.length) {
-    const sumEl = document.getElementById('predictSummary');
-    if (sumEl) sumEl.innerHTML = '<p style="color:#999">预测中心已下线（预测线已停用）。</p>';
-    const listEl = document.getElementById('predictList');
-    if (listEl) listEl.innerHTML = '';
-    return;
-  }
-
-  // 汇总卡片
-  const cards = [
-    ['预测场次', preds.length, '本轮'],
-    ['模型版本', model.version || '-', `迭代${model.iterations||0}次`],
-    ['特征池', model.feature_count || '-', '个指标参与'],
-    ['高置信度', preds.filter(p => p.confidence === '高').length, '场'],
-    ['历史轮次', history.length, '已归档'],
-  ];
-  document.getElementById('predictSummary').innerHTML = cards.map(c =>
-    `<div class="stat-card"><div class="label">${c[0]}</div><div class="value" style="font-size:20px">${c[1]}</div><div class="detail">${c[2]}</div></div>`
-  ).join('');
-
-  // 本轮预测列表
-  document.getElementById('predictList').innerHTML = preds.map((p, i) => {
-    const confColor = p.confidence === '高' ? '#00aa00' : p.confidence === '中' ? '#e6a700' : '#cc0000';
-    return `
-    <div class="card" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <b>${esc(p.home)} vs ${esc(p.away)}</b>
-        <span>预期比分 <b>${p.exp_score}</b> · 置信度 <b style="color:${confColor}">${p.confidence}</b></span>
-        <button onclick="copyPredict(event, ${i})" style="padding:4px 10px;border:1px solid #999;border-radius:5px;cursor:pointer;background:#fff">📋 复制</button>
-      </div>
-      <div style="display:flex;height:24px;margin:8px 0;border-radius:5px;overflow:hidden">
-        <div style="width:${p.home_pct}%;background:#e90052;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px">主${p.home_pct}%</div>
-        <div style="width:${p.draw_pct}%;background:#888;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px">平${p.draw_pct}%</div>
-        <div style="width:${p.away_pct}%;background:#00aa00;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px">客${p.away_pct}%</div>
-      </div>
-      <div style="font-size:12px;color:#666;margin-top:6px">
-        <b>关键特征：</b>${(p.top_features || []).slice(0,4).map(f => `${esc(f.feature)}(${f.contribution})`).join(' · ') || '无数据'}
-      </div>
-    </div>`;
-  }).join('') || '<p style="color:#999">暂无预测数据 — 运行流水线后自动生成</p>';
-
-  // 历史预测
-  const histEl = document.getElementById('predictHistory');
-  const histTitle = document.getElementById('historySectionTitle');
-  if (history.length > 0) {
-    histTitle.style.display = 'block';
-    histEl.style.display = 'block';
-    histEl.innerHTML = history.map(h => {
-      const matches = h.matches || [];
-      const rows = matches.map((p, i) => {
-        const confColor = p.confidence === '高' ? '#00aa00' : p.confidence === '中' ? '#e6a700' : '#cc0000';
-        return `
-        <div class="card" style="margin-bottom:8px;padding:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <b>${esc(p.home)} vs ${esc(p.away)}</b>
-            <span>比分 <b>${p.exp_score}</b> · 置信 <b style="color:${confColor}">${p.confidence}</b></span>
-            <button onclick="copyPredict(event, ${-(h.gw * 100 + i + 1)})" style="padding:2px 8px;border:1px solid #999;border-radius:4px;cursor:pointer;background:#fff;font-size:11px">📋</button>
-          </div>
-          <div style="font-size:11px;color:#888;margin-top:4px">主${p.home_pct}% / 平${p.draw_pct}% / 客${p.away_pct}%</div>
-        </div>`;
-      }).join('');
-      return `<div style="margin-bottom:16px"><div style="font-weight:bold;font-size:14px;margin-bottom:8px;color:#58a6ff">GW${h.gw} ${h.hit_rate ? '· 命中率: ' + h.hit_rate : ''}</div>${rows}</div>`;
-    }).join('');
-  } else {
-    histTitle.style.display = 'none';
-    histEl.style.display = 'none';
-  }
-
-  // 模型信息
-  const feats = Object.entries(model.features || {}).slice(0, 10);
-  document.getElementById('modelInfo').innerHTML = `
-    <table><thead><tr><th>特征名</th><th>类型</th><th>有效性</th></tr></thead>
-    <tbody>${feats.map(([k, v]) => {
-      const eff = v.effectiveness;
-      const effStr = eff === null || eff === undefined ? '-' : (eff*100).toFixed(0)+'%';
-      const effColor = eff === null || eff === undefined ? '#999' : eff > 0.55 ? '#00aa00' : eff < 0.45 ? '#cc0000' : '#e6a700';
-      return `<tr><td>${esc(k)}</td><td>${v.category}</td><td style="color:${effColor}"><b>${effStr}</b></td></tr>`;
-    }).join('')}</tbody></table>
-    <p style="font-size:12px;color:#666;margin-top:8px">特征有效性 = 该特征历史预测命中的EMA滑动平均，每轮验证后自动更新</p>`;
-}
 
 function copyPredict(evt, key) {
   // key > 0: predictions[key]（本轮）
@@ -1308,12 +1266,6 @@ function initDark() {
   }
 }
 
-// ===== 内容中心（2026-12-02 已下线，页面隐藏；这里加保护，本地服务未启动也不报错） =====
-function renderContentCenter() {
-  const cardsEl = document.getElementById('contentCards');
-  if (!cardsEl) return;
-  cardsEl.innerHTML = '<p style="color:#999">内容中心已下线（2026-12-02 起内容线暂停）。</p>';
-}
 
 function renderLocalContent() {
   // 使用 content_index.js 动态展示（每次流水线自动更新）
@@ -1351,18 +1303,6 @@ function renderLocalContent() {
   </table>`;
 }
 
-// 复制内容文件（通过更新服务读取）
-function copyContentFile(fileName, evt) {
-  const btn = evt && evt.target ? evt.target : (typeof event !== 'undefined' ? event.target : null);
-  const allArticles = window.CONTENT_INDEX || {};
-  const allFiles = [...(allArticles.articles||[]), ...(allArticles.previews||[]), ...(allArticles.scouts||[]), ...(allArticles.teams||[]), ...(allArticles.tactics||[]), ...(allArticles.transfers||[])];
-  const found = allFiles.find(a => a.file === fileName);
-  if (found && found.content) {
-    copyText(found.content, btn);
-  } else {
-    alert('本地无缓存内容');
-  }
-}
 
 // ===== 启动 =====
 // ===== 数据加载器 =====
@@ -1472,7 +1412,7 @@ function ensurePlayers() {
   return Promise.resolve();
 }
 
-fetch('core.json?v=20261206b').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); })
+fetch('core.json?v=20261206b').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); setTimeout(function(){ stampTableHeaders(); }, 0); })
   .catch(showLoadError);
 </script>
 </body>
