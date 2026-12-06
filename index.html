@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英超数据情报中心</title>
+<style>
+:root {
+  --primary: #38003c;
+  --secondary: #00ff85;
+  --accent: #e90052;
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --text: #1a1a2e;
+  --muted: #666;
+  --border: #e0e0e0;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif; background: var(--bg); color: var(--text); }
+header { background: linear-gradient(135deg, var(--primary), #5a1e5e); color: #fff; padding: 20px 30px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+header h1 { font-size: 24px; }
+header .subtitle { font-size: 13px; opacity: 0.8; margin-top: 4px; }
+.header-right { display:flex; align-items:center; gap: 12px; }
+nav { background: var(--primary); padding: 0 30px; display:flex; gap: 0; overflow-x: auto; }
+nav button { background: transparent; border: none; color: rgba(255,255,255,0.8); padding: 14px 20px; font-size: 15px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+nav button:hover { color: #fff; }
+nav button.active { color: #fff; border-bottom-color: var(--secondary); font-weight:bold; }
+main { padding: 20px 30px; max-width: 1400px; margin: 0 auto; }
+.page { display: none; }
+.page.active { display: block; }
+.cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin: 20px 0; }
+.stat-card { background: var(--card); border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.stat-card .label { font-size: 13px; color: var(--muted); }
+.stat-card .value { font-size: 28px; font-weight: bold; margin-top: 6px; color: var(--primary); }
+.stat-card .detail { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.section-title { font-size: 18px; font-weight: bold; margin: 25px 0 12px; color: var(--primary); border-left: 4px solid var(--accent); padding-left: 10px; }
+.card { background: var(--card); border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 20px; }
+.filters { display:flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+.filters select, .filters input { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+.filters label { font-size: 13px; color: var(--muted); }
+/* ===== 表格横向滚动 ===== */
+.table-wrap { overflow-x: auto; max-width: 100%; border-radius: 8px; -webkit-overflow-scrolling: touch; }
+.table-wrap::-webkit-scrollbar { height: 10px; }
+.table-wrap::-webkit-scrollbar-track { background: #f0f0f0; border-radius: 5px; }
+.table-wrap::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 5px; }
+.table-wrap::-webkit-scrollbar-thumb:hover { background: #5a1e5e; }
+.scroll-hint { text-align: right; font-size: 11px; color: var(--muted); margin: 4px 0 8px; display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.scroll-hint::after { content: '→'; font-size: 14px; animation: hintMove 1.5s infinite; }
+@keyframes hintMove { 0%,100% { transform: translateX(0); opacity: 0.6; } 50% { transform: translateX(6px); opacity: 1; } }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+/* 关键修复：所有表格按内容自然宽度展开，超出容器时出现横向滚动条 */
+.table-wrap table { width: max-content; min-width: 100%; }
+/* 强制所有表格最小宽度超过常见容器宽度，保证任何屏幕都有横向滚动条 */
+.table-wrap table { min-width: 1600px !important; }
+#playerTableContainer table { min-width: 1900px !important; }
+/* 详情弹窗内的2列表格：自然宽度，不强制撑宽 */
+#modal .table-wrap table { min-width: 0 !important; width: auto !important; }
+#modal .table-wrap { overflow-x: auto; }
+#modal td { white-space: normal; }
+#modal .table-wrap table tr td:first-child { width: auto; min-width: 200px; padding-right: 20px; white-space: nowrap; }
+#modal .table-wrap table tr td:last-child { width: auto; min-width: 120px; text-align: right; padding-left: 0; white-space: nowrap; }
+/* 自研指标标记 */
+.self-label::after { content: ' 自研'; font-size: 10px; color: #e90052; border: 1px solid #e90052; border-radius: 3px; padding: 0 3px; margin-left: 6px; vertical-align: 1px; }
+.raw-label::after { content: ' 原始'; font-size: 10px; color: #666; border: 1px solid #999; border-radius: 3px; padding: 0 3px; margin-left: 6px; vertical-align: 1px; }
+th { background: var(--primary); color: #fff; padding: 10px 8px; text-align: left; position: sticky; top: 0; z-index: 2; }
+td { padding: 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+tr:hover td { background: #f0f8ff; }
+/* 冻结首列（球员/球队名） */
+.freeze-col th:first-child, .freeze-col td:first-child { position: sticky; left: 0; z-index: 1; min-width: 110px; }
+.freeze-col thead th:first-child { z-index: 3; background: var(--primary); }
+.freeze-col tbody td:first-child { background: #fff; }
+.freeze-col tbody tr:hover td:first-child { background: #e8f4ff; }
+.table-wrap.max-h { max-height: 600px; overflow-y: auto; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pos1 { background: #ffe9e9 !important; }
+.badge { display:inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight:bold; }
+.badge-green { background: #e6ffe6; color: #008800; }
+.badge-red { background: #ffe6e6; color: #cc0000; }
+.badge-orange { background: #fff3e0; color: #e65100; }
+.tabs { display:flex; gap: 0; border-bottom: 2px solid var(--border); margin-bottom: 15px; flex-wrap: wrap; }
+.tabs button { background:none; border:none; padding: 10px 16px; font-size:14px; cursor:pointer; border-bottom:3px solid transparent; color: var(--muted); }
+.tabs button.active { color: var(--primary); border-bottom-color: var(--accent); font-weight:bold; }
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+.bar-chart { display:flex; align-items:flex-end; gap: 4px; height: 200px; padding: 10px 0; }
+.bar { flex:1; background: linear-gradient(to top, var(--primary), #7a4d7e); border-radius: 3px 3px 0 0; min-width: 14px; position: relative; }
+.bar:hover { opacity: 0.8; }
+.bar .bar-label { position:absolute; bottom: -22px; left:50%; transform: translateX(-50%); font-size: 10px; white-space: nowrap; color: var(--muted); }
+.bar .bar-value { position:absolute; top: -20px; left:50%; transform: translateX(-50%); font-size: 10px; font-weight:bold; }
+.heatmap { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.heat-cell { padding: 12px; border-radius: 6px; color:#fff; text-align:center; font-size: 13px; }
+.heat-cell .h-name { font-weight:bold; margin-bottom: 4px; }
+footer { background: var(--primary); color: rgba(255,255,255,0.7); text-align:center; padding: 15px; font-size: 12px; margin-top: 30px; }
+#modal { display:none; position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.6); z-index: 1000; justify-content:center; align-items:center; }
+#modal .modal-box { background:#fff; border-radius: 12px; padding: 25px; max-width: 500px; width: 90%; max-height: 80vh; overflow-y: auto; }
+#modal .close { float:right; cursor:pointer; font-size: 20px; color: var(--muted); }
+/* ===== 深色模式 ===== */
+body.dark-mode { --bg: #121212; --card: #1e1e1e; --text: #e0e0e0; --muted: #999; --border: #333; }
+body.dark-mode td, body.dark-mode .stat-card, body.dark-mode .card { background: var(--card); color: var(--text); }
+body.dark-mode table tr:hover td { background: #2a2a2a; }
+body.dark-mode .freeze-col tbody td:first-child { background: var(--card); }
+body.dark-mode .freeze-col tbody tr:hover td:first-child { background: #2a2a2a; }
+body.dark-mode .scroll-hint, body.dark-mode .stat-card .label, body.dark-mode .stat-card .detail { color: var(--muted); }
+body.dark-mode .filters select, body.dark-mode .filters input { background: #2a2a2a; color: var(--text); border-color: #444; }
+body.dark-mode #fieldSearch { background: #2a2a2a; color: var(--text); }
+body.dark-mode #modal .modal-box { background: #1e1e1e; color: var(--text); }
+body.dark-mode .heat-cell { color: #fff; }
+/* ===== 移动端适配 ===== */
+@media (max-width: 768px) {
+  header { padding: 12px 15px; flex-direction: column; gap: 10px; align-items: flex-start; }
+  header h1 { font-size: 18px; }
+  nav { padding: 0 10px; }
+  nav button { padding: 10px 12px; font-size: 13px; }
+  main { padding: 12px 10px; }
+  .filters { flex-direction: column; align-items: stretch; }
+  .filters select, .filters input { width: 100% !important; }
+  #compareResult > div { flex-direction: column; }
+  .stat-card .value { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>⚽ 英超数据情报中心</h1>
+    <div class="subtitle">Premier League 2026/27 · 球员/球队/比赛数据情报</div>
+    <div style="font-size:11px;opacity:0.7;margin-top:4px">数据源 FPL 官方 API · 每轮自动刷新</div>
+  </div>
+  <div class="header-right">
+    <span id="dataVersion" style="font-size:12px;opacity:0.9"></span>
+    <button onclick="toggleDark()" title="切换深色模式" style="background:transparent;border:1px solid rgba(255,255,255,0.5);color:#fff;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:14px">🌙</button>
+    <span id="dataUpdatedAt" style="font-size:12px;opacity:0.85"></span>
+  </div>
+</header>
+
+<nav id="mainNav">
+  <button class="active" data-page="overview">📊 联赛总览</button>
+  <button data-page="players">🏃 球员数据</button>
+  <button data-page="rankings">🏆 排行榜</button>
+  <button data-page="teams">⚽ 球队分析</button>
+  <button data-page="tactics">🧠 战术风格</button>
+  <button data-page="fine" style="display:none">🎯 细粒度数据</button>
+  <button data-page="predict" style="display:none">🔮 预测中心</button>
+  <button data-page="schedule">📅 比赛日程</button>
+  <button data-page="content" style="display:none">📝 内容中心</button>
+</nav>
+
+<main>
+
+  <!-- ============ 总览 ============ -->
+  <div class="page active" id="page-overview">
+    <div class="cards" id="summaryCards"></div>
+    <div class="section-title">📋 数据状态</div>
+    <div class="card">
+      <div id="systemStatus" style="font-size:13px;line-height:2">
+        正在读取系统状态...
+      </div>
+    </div>
+    <div class="section-title">射手榜 Top 10</div>
+    <div class="card"><div class="bar-chart" id="goalChart"></div></div>
+    <div class="section-title">球队积分榜</div>
+    <div class="card">
+      <div class="scroll-hint">左右滑动查看更多</div>
+      <div class="table-wrap freeze-col" id="leagueTable"></div>
+    </div>
+  </div>
+
+  <!-- ============ 球员 ============ -->
+  <div class="page" id="page-players">
+    <div class="section-title">🔍 球员对比工具</div>
+    <div class="card">
+      <div class="filters">
+        <label>球员A:</label>
+        <input id="compareA" placeholder="搜索球员A..." style="width:200px">
+        <label>球员B:</label>
+        <input id="compareB" placeholder="搜索球员B..." style="width:200px">
+        <button onclick="doCompare()" style="padding:8px 16px;background:#e90052;color:#fff;border:none;border-radius:5px;cursor:pointer">⚔️ 对比</button>
+      </div>
+      <div id="compareResult" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <div class="filters">
+        <label>球队:</label>
+        <select id="playerTeamFilter"><option value="">全部</option></select>
+        <label>位置:</label>
+        <select id="playerPosFilter"><option value="">全部</option></select>
+        <label>搜索:</label>
+        <input id="playerSearch" placeholder="输入球员名...">
+        <label>排序:</label>
+        <select id="playerSort">
+          <option value="composite">综合评分</option>
+          <option value="goals">进球</option>
+          <option value="assists">助攻</option>
+          <option value="G90">G/90</option>
+          <option value="core_dep">核心依赖</option>
+          <option value="eff_diff">效率差</option>
+          <option value="form_index">状态指数</option>
+          <option value="xG">xG</option>
+          <option value="attack_influence90">进攻影响力/90</option>
+          <option value="threat90">威胁/90</option>
+          <option value="def_participation90">防守参与/90</option>
+          <option value="cost">身价</option>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <span class="scroll-hint" style="margin:0">左右滑动查看更多列（共20列）</span>
+        <div>
+          <button onclick="exportCSV()" style="padding:6px 12px;background:#38003c;color:#fff;border:none;border-radius:5px;cursor:pointer;margin-right:8px">📥 导出CSV</button>
+          <span style="font-size:11px;color:#999">显示前100名</span>
+        </div>
+      </div>
+      <div class="table-wrap max-h freeze-col" id="playerTableContainer">
+        <table id="playerTable">
+          <thead><tr>
+            <th>球员</th><th>球队</th><th>位置</th><th class="num">出场</th><th class="num">进球</th><th class="num">助攻</th>
+            <th class="num">G/90</th><th class="num">A/90</th><th class="num">核心依赖</th><th class="num">xG</th><th class="num">效率差</th>
+            <th class="num">状态指数</th><th class="num">综合评分</th><th class="num">进攻影响力/90</th><th class="num">威胁/90</th>
+            <th class="num">创造力效率</th>
+            <th class="num">防守参与/90</th><th class="num">失误风险</th><th class="num">适配度</th><th class="num">身价</th>
+          </tr></thead>
+          <tbody id="playerTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 排行榜 ============ -->
+  <div class="page" id="page-rankings">
+    <div class="tabs" id="rankTabs">
+      <button class="active" data-rank="goals">⚽ 射手榜</button>
+      <button data-rank="assists">🎯 助攻榜</button>
+      <button data-rank="core_dep">💎 核心依赖榜</button>
+      <button data-rank="efficiency">📈 效率差榜</button>
+      <button data-rank="composite">⭐ 综合评分榜</button>
+      <button data-rank="xG">🧮 xG榜</button>
+      <button data-rank="xG_diff">🔄 xG差榜</button>
+      <button data-rank="xA_diff">🔁 xA差榜</button>
+      <button data-rank="form_index">🔥 状态指数榜</button>
+      <button data-rank="attack_influence">💪 进攻影响力榜</button>
+      <button data-rank="threat">⚡ 威胁强度榜</button>
+      <button data-rank="creativity_eff">🧠 创造力效率榜</button>
+      <button data-rank="xg_conversion">🎯 xG转化率榜</button>
+      <button data-rank="def_participation">🛡️ 防守参与榜</button>
+      <button data-rank="mistake_risk">⚠️ 失误风险榜</button>
+      <button data-rank="ict">📊 ICT榜</button>
+    </div>
+    <div id="rankPanels"></div>
+  </div>
+
+  <!-- ============ 球队 ============ -->
+  <div class="page" id="page-teams">
+    <div class="card">
+      <div class="filters">
+        <label>选择球队:</label>
+        <select id="teamSelect"></select>
+      </div>
+      <div id="teamDetail"></div>
+    </div>
+  </div>
+
+  <!-- ============ 战术风格 ============ -->
+  <div class="page" id="page-tactics">
+    <div class="section-title">球队战术风格热力图</div>
+    <div class="card">
+      <div class="heatmap" id="tacticsHeatmap"></div>
+    </div>
+  </div>
+
+  <!-- ============ 细粒度（2026-12-02 已下线，Understat 数据源停用） ============ -->
+  <div class="page" id="page-fine" style="display:none">
+    <div class="section-title">球员射门细粒度分析</div>
+    <div class="card">
+      <div class="scroll-hint">左右滑动查看更多</div>
+      <div class="table-wrap max-h freeze-col" id="fineTableContainer" style="max-height:600px;overflow-y:auto;">
+        <table id="fineTable">
+          <thead><tr>
+            <th>球员</th><th>惯用位置</th><th class="num">运动战进球</th><th class="num">定位球进球</th>
+            <th class="num">点球</th><th class="num">禁区内射门</th><th class="num">禁区外射门</th><th class="num">禁区进球</th>
+          </tr></thead>
+          <tbody id="fineTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 预测中心（2026-12-02 已下线） ============ -->
+  <div class="page" id="page-predict" style="display:none">
+    <div class="section-title">🔮 进化式专有预测（模型版本 <span id="modelVersion"></span>）</div>
+    <div class="cards" id="predictSummary"></div>
+    <div class="section-title">本轮预测</div>
+    <div class="card" id="predictList"></div>
+    <div class="section-title" id="historySectionTitle" style="display:none">📜 历史预测</div>
+    <div class="card" id="predictHistory" style="display:none"></div>
+    <div class="section-title">特征池与模型演化</div>
+    <div class="card" id="modelInfo"></div>
+  </div>
+
+  <!-- ============ 比赛日程 ============ -->
+  <div class="page" id="page-schedule">
+    <div class="section-title">📅 英超赛程（前5轮）</div>
+    <div class="card">
+      <div class="filters">
+        <label>轮次:</label>
+        <select id="gwFilter"><option value="">全部</option></select>
+      </div>
+      <div class="scroll-hint">左右滑动查看更多</div>
+      <div class="table-wrap freeze-col" id="scheduleTable"></div>
+    </div>
+  </div>
+
+  <!-- ============ 内容中心（2026-12-02 已下线） ============ -->
+  <div class="page" id="page-content" style="display:none">
+    <div class="section-title">📝 内容中心（已下线）</div>
+    <div class="cards" id="contentCards"></div>
+  </div>
+
+
+
+</main>
+
+<footer>
+  英超数据情报中心 · 数据版本 <span id="footerVersion"></span></footer>
+
+<!-- 球员详情弹窗 -->
+<div id="modal">
+  <div class="modal-box">
+    <span class="close" onclick="closeModal()">✕</span>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<!-- 数据改为按需加载：data_core.json -->
+<script src="field_dict.js"></script>
+<script src="content_index.js"></script>
+<script>
+let D = null;
+const TEAM_COLORS = {
+  'Arsenal': '#EF0107', 'Aston Villa': '#95BFE5', 'Bournemouth': '#DA020E',
+  'Brentford': '#E30613', 'Brighton': '#0057B8', 'Chelsea': '#034694',
+  'Coventry City': '#67B9E0', 'Crystal Palace': '#1B458F', 'Everton': '#003399',
+  'Fulham': '#000000', 'Hull City': '#FF6600', 'Ipswich Town': '#3A64A3',
+  'Leeds': '#FFCD00', 'Liverpool': '#C8102E', 'Man City': '#6CABDD',
+  'Man Utd': '#DA291C', 'Newcastle': '#241F20', "Nott'm Forest": '#DD0000',
+  'Spurs': '#132257', 'Sunderland': '#EB172B'
+};
+
+// ===== 工具函数 =====
+function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmt(v, d=2) { return v == null ? '-' : Number(v).toFixed(d); }
+function fmtPct(v, d=1) { return v == null ? '-' : (Number(v)*100).toFixed(d) + '%'; }
+// 字段名查找：优先用FIELD_DICT字典，找不到则返回原名
+function fieldLabel(key) {
+  if (window.FIELD_DICT && FIELD_DICT[key]) {
+    const info = FIELD_DICT[key];
+    const cn = Array.isArray(info) ? info[0] : info['name'];
+    return cn || key;
+  }
+  return key;
+}
+function fieldDesc(key) {
+  if (window.FIELD_DICT && FIELD_DICT[key]) {
+    const info = FIELD_DICT[key];
+    const desc = Array.isArray(info) ? info[1] : info['desc'];
+    return desc || '';
+  }
+  return '';
+}
+function fieldType(key) {
+  if (window.FIELD_DICT && FIELD_DICT[key]) {
+    const info = FIELD_DICT[key];
+    const t = Array.isArray(info) ? info[2] : info['type'];
+    return t || '';
+  }
+  return '';
+}
+// 判断字段是否为自研指标（中文原始列名）
+function isSelfField(key) {
+  const selfCols = ['G/90','A/90','xG/90','xA/90','G+A/90','xG+xA/90','射门转化率','传球成功率',
+    '球队G/90','核心依赖指数','效率差','状态指数','综合评分','队内G/90分位',
+    'xG差','xA差','进攻影响力/90','威胁强度/90','创造力效率','xG转化率','组织贡献指数',
+    '进攻参与度','BPS效率','防守参与度/90','防守贡献率','失误风险','预期失球效率',
+    '高压指数','控球指数','高位逼抢指数','低位防守指数','地面传导指数','长传冲吊指数',
+    '定位球依赖度','转换速度指数','适配_高压','适配_高位逼抢','适配_地面传导',
+    '适配_定位球','适配_转换速度','适配_整体'];
+  return selfCols.includes(key);
+}
+// 值显示：空值显示"-"
+function showVal(v) {
+  if (v === null || v === undefined || v === '' || v === 'nan' || (typeof v === 'number' && isNaN(v))) return '-';
+  return v;
+}
+function badge(v, up=true) {
+  if (v > 0) return '<span class="badge badge-green">' + (up?'▲':'') + v + '</span>';
+  if (v < 0) return '<span class="badge badge-red">▼' + Math.abs(v) + '</span>';
+  return '<span class="badge">0</span>';
+}
+function badgeDep(v) {
+  if (v > 0.3) return '<span class="badge badge-red">' + fmt(v,3) + '</span>';
+  if (v > 0.2) return '<span class="badge badge-orange">' + fmt(v,3) + '</span>';
+  return '<span class="badge badge-green">' + fmt(v,3) + '</span>';
+}
+
+// ===== 初始化 =====
+function init() {
+  document.getElementById('dataVersion').textContent = '数据版本: ' + D.summary.data_version;
+  const _ts = document.getElementById('dataUpdatedAt');
+  if (_ts) _ts.textContent = '数据生成: ' + (D.summary.updated || '—');
+  document.getElementById('footerVersion').textContent = D.summary.data_version;
+  renderSummary();
+  renderGoalChart();
+  renderLeagueTable();
+  renderRankings();
+  renderTactics();
+  renderFineTable();
+  renderPredictions();
+  renderSchedule();
+  renderContentCenter();
+  initDark();
+  // 依赖球员数据的部分：球员库后台加载完再渲染，首屏不等它
+  ensurePlayers().then(() => {
+    renderSystemStatus();
+    renderPlayerTable();
+    initFilters();
+    renderTeamDetail();
+  }).catch(showLoadError);
+}
+
+// ===== 总览 =====
+function renderSummary() {
+  const s = D.summary;
+  const cards = [
+    ['球员总数', s.total_players, '20支球队'],
+    ['联赛总进球', s.total_goals, '全联盟'],
+    ['总助攻', s.total_assists, '全联盟'],
+    ['最佳射手', s.top_scorer, s.top_scorer_goals + '球'],
+    ['平均核心依赖', fmt(s.avg_core_dep,3), '全队之和=1.0'],
+    ['平均xG差', fmt(s.avg_xG_diff,3), '超产/低产'],
+  ];
+  document.getElementById('summaryCards').innerHTML = cards.map(c =>
+    `<div class="stat-card"><div class="label">${c[0]}</div><div class="value">${c[1]}</div><div class="detail">${c[2]}</div></div>`
+  ).join('');
+}
+
+function renderGoalChart() {
+  const top = D.rankings.goals.slice(0, 10);
+  const max = Math.max(...top.map(p => p.goals), 1);
+  document.getElementById('goalChart').innerHTML = top.map(p => {
+    const h = (p.goals / max) * 100;
+    const color = TEAM_COLORS[p.team] || '#38003c';
+    return `<div class="bar" style="height:${Math.max(h,3)}%;background:${color}" title="${esc(p.web_name)} (${esc(p.team)})">
+      <div class="bar-value">${p.goals}</div><div class="bar-label">${esc(p.web_name)}</div></div>`;
+  }).join('');
+}
+
+function renderLeagueTable() {
+  const sorted = [...D.teams].sort((a,b) => b.points - a.points || b.gd - a.gd);
+  document.getElementById('leagueTable').innerHTML = `
+    <table><thead><tr><th>#</th><th>球队</th><th class="num">赛</th><th class="num">胜</th><th class="num">平</th><th class="num">负</th><th class="num">进</th><th class="num">失</th><th class="num">净胜</th><th class="num">积分</th></tr></thead>
+    <tbody>${sorted.map((t,i) => `<tr class="${i<4?'pos1':''}">
+      <td>${i+1}</td><td><b style="color:${TEAM_COLORS[t.name]||'#333'}">${esc(t.name)}</b></td>
+      <td class="num">${t.matches}</td><td class="num">${t.wins}</td><td class="num">${t.draws}</td><td class="num">${t.losses}</td>
+      <td class="num">${t.goals_for}</td><td class="num">${t.goals_against}</td><td class="num">${t.gd>0?'+':''}${t.gd}</td>
+      <td class="num"><b>${t.points}</b></td></tr>`).join('')}
+    </tbody></table>`;
+}
+
+// ===== 球员表 =====
+function initFilters() {
+  const teams = [...new Set(D.players.map(p => p.team))].sort();
+  document.getElementById('playerTeamFilter').innerHTML = '<option value="">全部</option>' + teams.map(t => `<option>${t}</option>`).join('');
+  const positions = [...new Set(D.players.map(p => p.position))].sort();
+  document.getElementById('playerPosFilter').innerHTML = '<option value="">全部</option>' + positions.map(p => `<option>${p}</option>`).join('');
+  const tsel = document.getElementById('teamSelect');
+  tsel.innerHTML = D.teams.map(t => `<option>${t.name}</option>`).join('');
+  tsel.onchange = renderTeamDetail;
+  if (tsel.value) renderTeamDetail();
+  document.getElementById('playerTeamFilter').onchange = renderPlayerTable;
+  document.getElementById('playerPosFilter').onchange = renderPlayerTable;
+  document.getElementById('playerSearch').oninput = renderPlayerTable;
+  document.getElementById('playerSort').onchange = renderPlayerTable;
+}
+
+function renderPlayerTable() {
+  const team = document.getElementById('playerTeamFilter').value;
+  const pos = document.getElementById('playerPosFilter').value;
+  const q = document.getElementById('playerSearch').value.toLowerCase();
+  const sortKey = document.getElementById('playerSort').value;
+  
+  let list = D.players.filter(p =>
+    (!team || p.team === team) && (!pos || p.position === pos) &&
+    (!q || p.name.toLowerCase().includes(q) || p.web_name.toLowerCase().includes(q))
+  );
+  list.sort((a,b) => (b[sortKey] || 0) - (a[sortKey] || 0));
+  list = list.slice(0, 100);
+  
+  document.getElementById('playerTableBody').innerHTML = list.map(p => {
+    const color = TEAM_COLORS[p.team] || '#333';
+    return `<tr onclick="showPlayer(${p.id})" style="cursor:pointer">
+      <td><b>${esc(p.web_name)}</b></td><td style="color:${color}">${esc(p.team)}</td><td>${esc(p.position)}</td>
+      <td class="num">${Math.round(p.minutes||0)}</td>
+      <td class="num"><b>${p.goals}</b></td><td class="num">${p.assists}</td>
+      <td class="num">${fmt(p.G90)}</td><td class="num">${fmt(p.A90)}</td>
+      <td class="num">${badgeDep(p.core_dep)}</td>
+      <td class="num">${fmt(p.xG)}</td><td class="num">${badge(p.eff_diff)}</td>
+      <td class="num">${fmt(p.form_index,2)}</td><td class="num"><b>${fmt(p.composite)}</b></td>
+      <td class="num">${fmt(p.attack_influence90,1)}</td><td class="num">${fmt(p.threat90,1)}</td>
+      <td class="num">${fmt(p.creativity_eff,2)}</td>
+      <td class="num">${fmt(p.def_participation90,1)}</td><td class="num">${fmt(p.mistake_risk,1)}</td>
+      <td class="num">${fmt(p.fit_overall,2)}</td><td class="num">${p.cost}</td></tr>`;
+  }).join('');
+}
+
+async function showPlayer(id) {
+  await ensurePlayers();
+  const p = D.players.find(x => x.id === id);
+  if (!p) return;
+  const color = TEAM_COLORS[p.team] || '#333';
+  
+  // 分组详情
+  // 自研指标集合（带标记）
+  const SELF_KEYS = new Set(['core_dep','eff_diff','form_index','attack_share','composite','team_percentile',
+    'xG_diff','xA_diff','attack_influence90','threat90','creativity_eff','xg_conversion','org_contribution',
+    'attack_participation','bps_eff','def_participation90','def_contribution','mistake_risk','xg_conceded_eff',
+    'style_press','style_possession','style_high_press','style_low_block','style_ground',
+    'style_long_ball','style_set_piece','style_transition','fit_press','fit_high_press','fit_ground',
+    'fit_set_piece','fit_transition','fit_overall','team_G90','shot_conv','pass_acc','G90','A90','xG90','xA90','G+A90','xG+xA90']);
+  // 生成表格行：自研指标加标记，空值显示"-"
+  function detRow(k, v, isSelf) {
+    const cls = isSelf ? 'self-label' : '';
+    return `<tr><td style="width:42%"><b class="${cls}" title="${esc(fieldDesc(k))}">${esc(fieldLabel(k))}</b></td><td class="num">${showVal(v)}</td></tr>`;
+  }
+  const extAll = await getPlayerExt(p.team);
+  const ext = (extAll && extAll[p.id]) || {};
+  const ex = function (k) { return (k in ext) ? extValue(k, ext[k]) : '-'; };
+  const groups = [
+    // 伤停与出场概率放最前：这是 FPL 玩家最先要看的
+    ['🩹 伤停与出场', [
+      ['伤情文字', ex('injury_news')],
+      ['本轮出场概率', ex('this_play_prob')],
+      ['下轮出场概率', ex('next_play_prob')],
+      ['租借回避轮次', ex('scout_risks')],
+    ], false, true],
+    ['📊 基础数据', [
+      ['球员全名', ex('player_name')],
+      ['出场分钟', Math.round(p.minutes||0)], ['首发', p.starts||0],
+      ['比赛场次', ex('matches')], ['每90首发', ex('starts_per_90')],
+      ['进球', p.goals], ['助攻', p.assists],
+      ['G/90', fmt(p.G90)], ['A/90', fmt(p.A90)],
+      ['xG', fmt(p.xG)], ['xA', fmt(p.xA)],
+      ['xG/90', fmt(p.xG90)], ['xA/90', fmt(p.xA90)],
+      ['射门转化率', p.shot_conv != null ? (p.shot_conv*100).toFixed(1)+'%' : '-'],
+      ['FPL积分', p.points], ['场均积分', fmt(p.ppg)],
+      ['状态(Form)', fmt(p.form,1)], ['身价', p.cost],
+    ], false, false],
+    ['💎 核心自研指标', [
+      ['核心依赖指数', p.core_dep != null ? p.core_dep.toFixed(3) : '-', true],
+      ['效率差', fmt(p.eff_diff), true], ['状态指数', fmt(p.form_index,2), true],
+      // 2026-10-05 删除「进攻贡献率」行：与上一行核心依赖指数同源同值
+      ['综合评分', fmt(p.composite,3), true], ['队内G/90分位', p.team_percentile != null ? (p.team_percentile*100).toFixed(1)+'%' : '-', true],
+      ['球队G/90', fmt(p.team_G90), true], ['xG差', badge(p.xG_diff), true], ['xA差', badge(p.xA_diff), true],
+    ], true, false],
+    ['🧠 战术指标 T1-T12', [
+      ['进攻影响力/90', fmt(p.attack_influence90,1), true], ['威胁强度/90', fmt(p.threat90,1), true],
+      ['创造力效率', fmt(p.creativity_eff,2), true], ['xG转化率', fmt(p.xg_conversion,2), true],
+      ['组织贡献指数', fmt(p.org_contribution,2), true], ['进攻参与度', fmt(p.attack_participation,2), true],
+      ['BPS效率', fmt(p.bps_eff,2), true], ['防守参与度/90', fmt(p.def_participation90,1), true],
+      ['防守贡献率', fmt(p.def_contribution,3), true], ['失误风险', fmt(p.mistake_risk,2), true],
+      ['预期失球效率', fmt(p.xg_conceded_eff,2), true],
+    ], true, false],
+    ['⚽ 球队风格(本队)', [
+      ['高压指数', fmt(p.style_press,3), true], ['控球指数', fmt(p.style_possession,3), true],
+      ['高位逼抢', fmt(p.style_high_press,3), true], ['低位防守', fmt(p.style_low_block,3), true],
+      ['地面传导', fmt(p.style_ground,3), true], ['长传冲吊', fmt(p.style_long_ball,3), true],
+      ['转换速度', fmt(p.style_transition,3), true],
+    ], true, false],
+    ['🤝 战术适配度', [
+      ['适配_高压', fmt(p.fit_press,3), true], ['适配_高位逼抢', fmt(p.fit_high_press,3), true],
+      ['适配_地面传导', fmt(p.fit_ground,3), true], ['适配_定位球', fmt(p.fit_set_piece,3), true],
+      ['适配_转换速度', fmt(p.fit_transition,3), true], ['适配_整体', fmt(p.fit_overall,3), true],
+    ], true, false],
+    // 与「基础数据」重复的每90项已移除，此处只放基础区没有的官方口径
+    ['🎯 FPL 官方进攻与效率', [
+      ['xG+xA/90', ex('xG+xA/90')], ['预期进球参与(xGI)', ex('xGI')],
+      ['每90参与(G+A)', ex('G+A/90')],
+      ['FPL口径 每90xG', ex('xG/90_FPL')], ['FPL口径 每90xA', ex('xA/90_FPL')],
+      ['FPL口径 每90xGI', ex('xGI/90_FPL')],
+    ], false, true],
+    ['🛡️ 防守与纪律', [
+      ['抢断', p.tackles||0], ['解围', p.clearances||0], ['夺回球权', p.recoveries||0],
+      ['黄牌', p.yellow_cards||0], ['扑救', p.saves||0], ['零封', p.clean_sheets||0],
+      ['ICT指数', fmt(p.ict,1)], ['影响力', fmt(p.influence,1)],
+      ['创造力', fmt(p.creativity,1)], ['威胁', fmt(p.threat,1)],
+      ['失球', ex('goals_conceded')], ['每90失球', ex('goals_conceded_per_90')],
+      ['预期失球', ex('expected_goals_conceded')], ['每90预期失球', ex('expected_goals_conceded_per_90')],
+      ['防守贡献', ex('defensive_contribution')], ['每90防守贡献', ex('defensive_contribution_per_90')],
+      ['每90零封', ex('clean_sheets_per_90')], ['每90扑救', ex('saves_per_90')],
+      ['红牌', ex('red_cards')], ['乌龙球', ex('own_goals')],
+      ['罚失点球', ex('penalties_missed')], ['扑出点球', ex('penalties_saved')],
+    ], false, true],
+    ['💰 市场与身价', [
+      ['累计转入', ex('transfers_in')], ['累计转出', ex('transfers_out')],
+      ['本轮转入', ex('transfers_in_event')], ['本轮转出', ex('transfers_out_event')],
+      ['身价变动%', ex('price_change_pct')], ['赛季初身价变动', ex('price_change_start')],
+      ['性价比(近期)', ex('value_form')], ['性价比(赛季)', ex('value_season')],
+      ['玩家选择率', ex('selected_by_percent')],
+    ], false, true],
+    // 与「基础数据(FPL积分/场均积分)」「防守与纪律(ICT指数)」重复的项已移除
+    ['📈 FPL 积分细节', [
+      ['BPS评分', ex('bps')],
+      ['奖励分', ex('bonus')], ['本轮积分', ex('event_points')],
+      ['入选梦幻次数', ex('dreamteam_count')], ['当前梦幻阵容', ex('in_dreamteam')],
+    ], false, true],
+    ['🏅 联赛排名', [
+      ['ICT排名', ex('ict_index_rank')], ['场均积分排名', ex('ppg_rank')],
+      ['选择率排名', ex('selected_rank')], ['影响力排名', ex('influence_rank')],
+      ['威胁排名', ex('threat_rank')], ['创造力排名', ex('creativity_rank')],
+      ['状态排名', ex('form_rank')], ['身价排名', ex('cost_rank')],
+    ], false, true],
+    ['🏟️ 球队实力', [
+      ['主场综合实力', ex('strength_overall_home')], ['客场综合实力', ex('strength_overall_away')],
+    ], false, true],
+  ];
+  
+  
+  const groupHtml = groups.map(function (g) {
+    const gname = g[0], rows = g[1], allSelf = g[2], filterEmpty = g[3];
+    let use = rows.map(function (r) { return r.length >= 3 ? r : [r[0], r[1], false]; });
+    if (filterEmpty) {
+      use = use.filter(function (r) { return r[1] !== '-' && r[1] !== '' && r[1] !== null && r[1] !== undefined; });
+    }
+    if (!use.length) return '';
+    return '<div class="section-title" style="font-size:14px;margin:15px 0 8px">' + gname
+      + (allSelf ? ' <span style="font-size:11px;color:#e90052">· 自研指标</span>' : '')
+      + '</div><div class="table-wrap"><table><tbody>'
+      + use.map(function (r) { return detRow(r[0], r[1], r[2] !== undefined ? r[2] : false); }).join('')
+      + '</tbody></table></div>';
+  }).join('');
+  
+  const ml = await getPlayerMatches(p.id);
+  const matchHtml = ml.length ? `
+    <div class="section-title" style="font-size:15px;margin-top:20px">📅 本赛季单场明细（${ml.length} 场）</div>
+    <div class="scroll-hint">左右滑动查看更多</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>轮次</th><th>对手</th><th>主客</th><th class="num">分钟</th><th class="num">进球</th><th class="num">助攻</th>
+      <th class="num">xG</th><th class="num">xA</th><th class="num">xGI</th><th class="num">失球</th>
+      <th class="num">防守贡献</th><th class="num">BPS</th><th class="num">积分</th></tr></thead>
+      <tbody>${ml.map(r => `<tr>
+        <td>GW${r.gw}</td><td>${esc(r.opp)}</td><td>${r.ha === 'H' ? '主' : '客'}</td>
+        <td class="num">${fmt(r.min, 0)}</td><td class="num">${fmt(r.g, 0)}</td><td class="num">${fmt(r.a, 0)}</td>
+        <td class="num">${fmt(r.xg, 2)}</td><td class="num">${fmt(r.xa, 2)}</td><td class="num">${fmt(r.xgi, 2)}</td>
+        <td class="num">${fmt(r.gc, 0)}</td><td class="num">${fmt(r.dc, 0)}</td><td class="num">${fmt(r.bps, 0)}</td>
+        <td class="num">${fmt(r.pts, 0)}</td></tr>`).join('')}</tbody>
+    </table></div>` : '';
+
+  document.getElementById('modalContent').innerHTML = `
+    <h2 style="color:${color}">${esc(p.name)} <small>(${esc(p.web_name)})</small></h2>
+    <p style="color:#666;margin:5px 0">${esc(p.team)} · ${esc(p.position)} · ${esc(p.position === "Goalkeepers" ? "门将" : p.position === "Defenders" ? "后卫" : p.position === "Midfielders" ? "中场" : "前锋")}</p>
+    <div class="scroll-hint">左右滑动查看更多</div>
+    ${groupHtml}
+    ${matchHtml}`;
+  document.getElementById('modal').style.display = 'flex';
+}
+function closeModal() { document.getElementById('modal').style.display = 'none'; }
+document.getElementById('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+
+// ===== 排行榜 =====
+function renderRankings() {
+  const rankNames = {
+    'goals': '⚽ 射手榜', 'assists': '🎯 助攻榜', 'core_dep': '💎 核心依赖榜（≥45分钟）',
+    'efficiency': '📈 效率差榜（≥45分钟）', 'composite': '⭐ 综合评分榜',
+    'xG': '🧮 xG榜', 'xG_diff': '🔄 xG差榜（超产）', 'xA_diff': '🔁 xA差榜（超产）',
+    'form_index': '🔥 状态指数榜', 'attack_influence': '💪 进攻影响力/90榜',
+    'threat': '⚡ 威胁强度/90榜', 'creativity_eff': '🧠 创造力效率榜',
+    'xg_conversion': '🎯 xG转化率榜', 'def_participation': '🛡️ 防守参与/90榜',
+    'mistake_risk': '⚠️ 失误风险榜', 'ict': '📊 ICT指数榜'
+  };
+  // 显示字段映射
+  const rankField = {
+    'goals': 'goals', 'assists': 'assists', 'core_dep': 'core_dep',
+    'efficiency': 'eff_diff', 'composite': 'composite', 'xG': 'xG',
+    'xG_diff': 'xG_diff', 'xA_diff': 'xA_diff', 'form_index': 'form_index',
+    'attack_influence': 'attack_influence90', 'threat': 'threat90',
+    'creativity_eff': 'creativity_eff', 'xg_conversion': 'xg_conversion',
+    'def_participation': 'def_participation90', 'mistake_risk': 'mistake_risk', 'ict': 'ict'
+  };
+  const panels = document.getElementById('rankPanels');
+  panels.innerHTML = Object.keys(rankNames).map(k => `
+    <div class="tab-panel ${k==='goals'?'active':''}" id="rank-${k}">
+      <div class="card"><div class="section-title" style="margin-top:0">${rankNames[k]}</div>
+      <div class="scroll-hint">左右滑动查看更多</div>
+      <div class="table-wrap freeze-col"><table><thead><tr><th>#</th><th>球员</th><th>球队</th><th>位置</th><th class="num">${rankNames[k].split(' ')[1]||'数值'}</th></tr></thead>
+      <tbody id="rankBody-${k}"></tbody></table></div></div>
+    </div>`).join('');
+  
+  Object.keys(rankNames).forEach(k => {
+    const list = (D.rankings[k] || []).filter(p => (p.minutes || 0) >= 300).slice(0, 20);
+    const field = rankField[k];
+    document.getElementById('rankBody-' + k).innerHTML = list.map((p,i) => {
+      const color = TEAM_COLORS[p.team] || '#333';
+      let val;
+      if (k === 'core_dep') val = badgeDep(p.core_dep);
+      else if (k === 'efficiency' || k === 'xG_diff' || k === 'xA_diff') val = badge(p[field]);
+      else if (k === 'composite') val = fmt(p[field], 3);
+      else if (k === 'form_index' || k === 'creativity_eff' || k === 'xg_conversion' || k === 'ict') val = fmt(p[field], 2);
+      else val = fmt(p[field], 2);
+      return `<tr class="${i<3?'pos1':''}"><td>${i+1}</td><td><b>${esc(p.web_name)}</b></td>
+        <td style="color:${color}">${esc(p.team)}</td><td>${esc(p.position)}</td><td class="num">${val}</td></tr>`;
+    }).join('');
+  });
+  
+  document.querySelectorAll('#rankTabs button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#rankTabs button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#rankPanels .tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('rank-' + btn.dataset.rank).classList.add('active');
+    };
+  });
+}
+
+// ===== 球队详情 =====
+async function renderTeamDetail() {
+  const sel = document.getElementById('teamSelect');
+  const name = sel.value;
+  const team = D.teams.find(t => t.name === name);
+  if (!team) return;
+  const color = TEAM_COLORS[name] || '#333';
+  const style = team.style || {};
+  
+  const squad = D.players.filter(p => p.team === name).sort((a,b) => b.composite - a.composite).slice(0, 15);
+  const _tm = await getTeamMatches(name);
+  
+  document.getElementById('teamDetail').innerHTML = `
+    <h2 style="color:${color}">${esc(team.name)} <small>${team.squad_size}名球员</small></h2>
+    <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:15px 0">
+      <div class="stat-card"><div class="label">积分</div><div class="value">${team.points}</div><div class="detail">${team.matches}场</div></div>
+      <div class="stat-card"><div class="label">胜/平/负</div><div class="value">${team.wins}/${team.draws}/${team.losses}</div></div>
+      <div class="stat-card"><div class="label">进/失</div><div class="value">${team.goals_for}:${team.goals_against}</div><div class="detail">净胜 ${team.gd>0?'+':''}${team.gd}</div></div>
+    </div>
+    <div class="section-title" style="font-size:15px">战术风格</div>
+    <div class="heatmap" style="margin-bottom:8px">
+      ${Object.entries(style).map(([k,v]) => {
+        if (v == null) {
+          return `<div class="heat-cell" style="background:rgba(56,0,60,0.05);color:#999">
+            <div class="h-name">${k}</div><span style="font-size:11px">无数据源</span></div>`;
+        }
+        const pct = Math.min(Math.max(Number(v||0),0),1)*100;
+        return `<div class="heat-cell" style="background:rgba(56,0,60,${0.2+pct*0.8})">
+          <div class="h-name">${k}</div>${fmt(v,3)}</div>`;
+      }).join('')}
+    </div>
+    <div style="font-size:11px;color:#999;margin-bottom:15px">控球指数、定位球依赖度需要控球率与定位球事件数据，FPL 官方 API 不提供，故留空不填 0</div>
+    ${(function(){
+      const tm = _tm;
+      if (!tm.length) return '';
+      const resColor = { W: '#1db954', D: '#888', L: '#e0245e' };
+      return `
+      <div class="section-title" style="font-size:15px">📈 逐轮走势（${tm.length} 场）</div>
+      <div class="scroll-hint">左右滑动查看更多</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>轮次</th><th>对手</th><th>主客</th><th class="num">比分</th><th class="num">结果</th><th class="num">xG</th><th class="num">被xG</th></tr></thead>
+        <tbody>${tm.map(r => `<tr>
+          <td>GW${r.gw}</td><td>${esc(r.opp)}</td><td>${r.ha === 'H' ? '主' : '客'}</td>
+          <td class="num">${r.gf == null ? '—' : r.gf + '-' + (r.ga == null ? '—' : r.ga)}</td>
+          <td class="num" style="color:${resColor[r.res] || '#888'};font-weight:bold">${r.res || '—'}</td>
+          <td class="num">${fmt(r.xg, 2)}</td><td class="num">${fmt(r.xga, 2)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <div style="font-size:11px;color:#999;margin:6px 0 15px">xG 为本队球员单场 xG 之和；被xG 为对手球员单场 xG 之和</div>`;
+    })()}
+    <div class="section-title" style="font-size:15px">核心球员（按综合评分）</div>
+      <div class="scroll-hint">左右滑动查看更多</div>
+      <div class="table-wrap freeze-col"><table><thead><tr><th>球员</th><th>位置</th><th class="num">进球</th><th class="num">助攻</th><th class="num">G/90</th><th class="num">核心依赖</th><th class="num">xG</th><th class="num">效率差</th><th class="num">射门</th><th class="num">综合评分</th></tr></thead>
+    <tbody>${squad.map(p => `<tr onclick="showPlayer(${p.id})" style="cursor:pointer">
+      <td><b>${esc(p.web_name)}</b></td><td>${esc(p.position)}</td><td class="num">${p.goals}</td>
+      <td class="num">${p.assists}</td><td class="num">${fmt(p.G90)}</td><td class="num">${badgeDep(p.core_dep)}</td>
+      <td class="num">${fmt(p.xG)}</td><td class="num">${badge(p.eff_diff)}</td><td class="num">${p.shots||0}</td>
+      <td class="num"><b>${fmt(p.composite)}</b></td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+// ===== 战术热力图 =====
+function renderTactics() {
+  const dims = ['高压指数','控球指数','高位逼抢指数','低位防守指数','地面传导指数','长传冲吊指数','转换速度指数'];
+  const cells = D.teams.flatMap(t => dims.map(d => {
+    const raw = (t.style||{})[d];
+    const v = raw == null ? null : Number(raw);
+    const alpha = v == null ? 0.05 : 0.15 + v * 0.85;
+    const label = v == null ? '无数据源' : fmt(v, 3);
+    return `<div class="heat-cell" style="background:rgba(0,0,80,${alpha})" title="${esc(t.name)} · ${d} = ${label}">
+      <div class="h-name">${esc(t.name)}</div>${d.split('指数')[0]}<br>${label}</div>`;
+  }));
+  document.getElementById('tacticsHeatmap').innerHTML = cells.join('');
+}
+
+// ===== 细粒度（2026-12-02 已下线：Understat 数据源停用，页面隐藏） =====
+function renderFineTable() {
+  const tbody = document.getElementById('fineTableBody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="8" style="color:#999">该页面已下线（Understat 数据源已停用，射门细粒度无数据）</td></tr>';
+}
+
+// ===== 导航 =====
+document.querySelectorAll('#mainNav button').forEach(btn => {
+// 顶部导航按钮：有 data-page 的按 data-page 绑定切换
+  if (!btn.dataset.page) return;
+  btn.onclick = () => {
+    document.querySelectorAll('#mainNav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('page-' + btn.dataset.page).classList.add('active');
+  };
+});
+
+
+
+
+// ===== 系统自动化状态 =====
+function renderSystemStatus() {
+  const el = document.getElementById('systemStatus');
+  if (!el) return;
+  const parts = [];
+  parts.push(`📦 数据版本: <b>${D.summary.data_version}</b>（${D.summary.total_players}球员 × ${D.summary.total_teams}队）`);
+  const fixtures = D.fixtures || [];
+  const byEvent = {};
+  fixtures.forEach(f => { if (f.event) (byEvent[f.event] = byEvent[f.event] || []).push(f); });
+  const doneRounds = Object.keys(byEvent).filter(e => byEvent[e].every(f => f.finished)).map(Number);
+  const fxRound = doneRounds.length ? Math.max(...doneRounds) : '—';
+  parts.push(`📅 赛程已结束: <b>GW${fxRound}</b>`);
+  let estPlayerRound = '—';
+  const players = D.players || [];
+  if (players.length > 0) {
+    const totalMin = players.reduce((s, p) => s + (p.minutes || 0), 0);
+    const playedCnt = players.filter(p => (p.minutes || 0) > 0).length;
+    if (playedCnt > 0) {
+      estPlayerRound = (totalMin / 19800).toFixed(1);
+    }
+  }
+  parts.push(`🧮 球员数据约覆盖: <b>GW${estPlayerRound}</b>`);
+  const _rawN = (D.players_packed && D.players_packed.cols ? D.players_packed.cols.length : 0) + 57;
+  const _dictN = Object.keys(window.FIELD_DICT || {}).length;
+  parts.push(`🧠 字段: 页面显示 <b>${_rawN}</b> 个（字典收录 ${_dictN} 条中文说明）`);
+  parts.push(`📅 数据生成时间: <b>${D.summary.updated || '自动生成'}</b>`);
+  el.innerHTML = parts.join('<br>');
+}
+
+// ===== 一键复制 =====
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    const old = btn.textContent;
+    btn.textContent = '✅ 已复制';
+    setTimeout(() => { btn.textContent = old; }, 1500);
+  }).catch(() => {
+    // 降级方案
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    btn.textContent = '✅ 已复制';
+    setTimeout(() => { btn.textContent = '📋 复制'; }, 1500);
+  });
+}
+
+// ===== 预测中心（2026-12-02 已下线，页面隐藏；这里加空数据保护，避免报错） =====
+function renderPredictions() {
+  const preds = D.predictions || [];
+  const history = D.prediction_history || [];
+  const model = D.model_info || {};
+  const mvEl = document.getElementById('modelVersion');
+  if (mvEl) mvEl.textContent = model.version || '-';
+  if (!preds.length && !history.length) {
+    const sumEl = document.getElementById('predictSummary');
+    if (sumEl) sumEl.innerHTML = '<p style="color:#999">预测中心已下线（预测线已停用）。</p>';
+    const listEl = document.getElementById('predictList');
+    if (listEl) listEl.innerHTML = '';
+    return;
+  }
+
+  // 汇总卡片
+  const cards = [
+    ['预测场次', preds.length, '本轮'],
+    ['模型版本', model.version || '-', `迭代${model.iterations||0}次`],
+    ['特征池', model.feature_count || '-', '个指标参与'],
+    ['高置信度', preds.filter(p => p.confidence === '高').length, '场'],
+    ['历史轮次', history.length, '已归档'],
+  ];
+  document.getElementById('predictSummary').innerHTML = cards.map(c =>
+    `<div class="stat-card"><div class="label">${c[0]}</div><div class="value" style="font-size:20px">${c[1]}</div><div class="detail">${c[2]}</div></div>`
+  ).join('');
+
+  // 本轮预测列表
+  document.getElementById('predictList').innerHTML = preds.map((p, i) => {
+    const confColor = p.confidence === '高' ? '#00aa00' : p.confidence === '中' ? '#e6a700' : '#cc0000';
+    return `
+    <div class="card" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b>${esc(p.home)} vs ${esc(p.away)}</b>
+        <span>预期比分 <b>${p.exp_score}</b> · 置信度 <b style="color:${confColor}">${p.confidence}</b></span>
+        <button onclick="copyPredict(event, ${i})" style="padding:4px 10px;border:1px solid #999;border-radius:5px;cursor:pointer;background:#fff">📋 复制</button>
+      </div>
+      <div style="display:flex;height:24px;margin:8px 0;border-radius:5px;overflow:hidden">
+        <div style="width:${p.home_pct}%;background:#e90052;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px">主${p.home_pct}%</div>
+        <div style="width:${p.draw_pct}%;background:#888;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px">平${p.draw_pct}%</div>
+        <div style="width:${p.away_pct}%;background:#00aa00;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px">客${p.away_pct}%</div>
+      </div>
+      <div style="font-size:12px;color:#666;margin-top:6px">
+        <b>关键特征：</b>${(p.top_features || []).slice(0,4).map(f => `${esc(f.feature)}(${f.contribution})`).join(' · ') || '无数据'}
+      </div>
+    </div>`;
+  }).join('') || '<p style="color:#999">暂无预测数据 — 运行流水线后自动生成</p>';
+
+  // 历史预测
+  const histEl = document.getElementById('predictHistory');
+  const histTitle = document.getElementById('historySectionTitle');
+  if (history.length > 0) {
+    histTitle.style.display = 'block';
+    histEl.style.display = 'block';
+    histEl.innerHTML = history.map(h => {
+      const matches = h.matches || [];
+      const rows = matches.map((p, i) => {
+        const confColor = p.confidence === '高' ? '#00aa00' : p.confidence === '中' ? '#e6a700' : '#cc0000';
+        return `
+        <div class="card" style="margin-bottom:8px;padding:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <b>${esc(p.home)} vs ${esc(p.away)}</b>
+            <span>比分 <b>${p.exp_score}</b> · 置信 <b style="color:${confColor}">${p.confidence}</b></span>
+            <button onclick="copyPredict(event, ${-(h.gw * 100 + i + 1)})" style="padding:2px 8px;border:1px solid #999;border-radius:4px;cursor:pointer;background:#fff;font-size:11px">📋</button>
+          </div>
+          <div style="font-size:11px;color:#888;margin-top:4px">主${p.home_pct}% / 平${p.draw_pct}% / 客${p.away_pct}%</div>
+        </div>`;
+      }).join('');
+      return `<div style="margin-bottom:16px"><div style="font-weight:bold;font-size:14px;margin-bottom:8px;color:#58a6ff">GW${h.gw} ${h.hit_rate ? '· 命中率: ' + h.hit_rate : ''}</div>${rows}</div>`;
+    }).join('');
+  } else {
+    histTitle.style.display = 'none';
+    histEl.style.display = 'none';
+  }
+
+  // 模型信息
+  const feats = Object.entries(model.features || {}).slice(0, 10);
+  document.getElementById('modelInfo').innerHTML = `
+    <table><thead><tr><th>特征名</th><th>类型</th><th>有效性</th></tr></thead>
+    <tbody>${feats.map(([k, v]) => {
+      const eff = v.effectiveness;
+      const effStr = eff === null || eff === undefined ? '-' : (eff*100).toFixed(0)+'%';
+      const effColor = eff === null || eff === undefined ? '#999' : eff > 0.55 ? '#00aa00' : eff < 0.45 ? '#cc0000' : '#e6a700';
+      return `<tr><td>${esc(k)}</td><td>${v.category}</td><td style="color:${effColor}"><b>${effStr}</b></td></tr>`;
+    }).join('')}</tbody></table>
+    <p style="font-size:12px;color:#666;margin-top:8px">特征有效性 = 该特征历史预测命中的EMA滑动平均，每轮验证后自动更新</p>`;
+}
+
+function copyPredict(evt, key) {
+  // key > 0: predictions[key]（本轮）
+  // key < 0: abs(key) 解码为 gw=abs(key)/100, match=abs(key)%100（历史）
+  let p;
+  if (key > 0) {
+    p = D.predictions && D.predictions[key];
+  } else {
+    const absKey = Math.abs(key);
+    const hIdx = Math.floor((absKey - 1) / 100);
+    const mIdx = (absKey - 1) % 100;
+    const hist = D.prediction_history || [];
+    if (hist[hIdx] && hist[hIdx].matches && hist[hIdx].matches[mIdx]) {
+      p = hist[hIdx].matches[mIdx];
+    }
+  }
+  if (!p) { alert('预测数据不存在'); return; }
+  const text = `${p.home} vs ${p.away}\n主胜${p.home_pct}% / 平局${p.draw_pct}% / 客胜${p.away_pct}%\n预期比分: ${p.exp_score}\n置信度: ${p.confidence}\n关键特征: ${(p.top_features||[]).map(f => `${f.feature}(${f.contribution})`).join(', ')}`;
+  copyText(text, evt && evt.target ? evt.target : null);
+}
+
+// ===== 比赛日程 =====
+function renderSchedule() {
+  const fixtures = D.fixtures || [];
+  const gwSel = document.getElementById('gwFilter');
+  const gws = [...new Set(fixtures.map(f => f.event))].sort();
+  gwSel.innerHTML = '<option value="">全部</option>' + gws.map(g => `<option value="${g}">GW${g}</option>`).join('');
+  // 默认展示当前轮（第一场未开赛的轮次），没有则退回最后一个有数据的轮次
+  const upcoming = fixtures.filter(f => f.home_goals == null && f.event).map(f => f.event).sort((a,b)=>a-b);
+  const defaultGw = upcoming.length ? upcoming[0] : (gws.length ? gws[gws.length-1] : '');
+  gwSel.value = String(defaultGw);
+  gwSel.onchange = renderScheduleTable;
+  renderScheduleTable();
+}
+
+function renderScheduleTable() {
+  const gw = document.getElementById('gwFilter').value;
+  const fixtures = (D.fixtures || []).filter(f => !gw || f.event == gw);
+  document.getElementById('scheduleTable').innerHTML = `
+    <table><thead><tr><th>轮次</th><th>主队</th><th class="num">比分</th><th>客队</th><th>状态</th></tr></thead>
+    <tbody>${fixtures.map(f => {
+      const played = f.finished || f.home_goals !== null;
+      const score = played ? `${f.home_goals}-${f.away_goals}` : 'VS';
+      const status = played ? '<span class="badge badge-green">已结束</span>' : '<span class="badge" style="background:#e6f0ff;color:#003399">未开赛</span>';
+      return `<tr><td>GW${f.event}</td><td><b>${esc(f.home)}</b></td><td class="num"><b>${score}</b></td><td><b>${esc(f.away)}</b></td><td>${status}</td></tr>`;
+    }).join('') || '<tr><td colspan="5" style="color:#999;text-align:center">暂无赛程数据</td></tr>'}
+    </tbody></table>`;
+}
+
+// ===== 球员对比工具 =====
+function findPlayers(query) {
+  if (!query || !D.players) return null;
+  const q = query.toLowerCase();
+  return D.players.filter(p =>
+    p.web_name.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)
+  );
+}
+
+function doCompare() {
+  const qa = document.getElementById('compareA').value.trim();
+  const qb = document.getElementById('compareB').value.trim();
+  const pa = findPlayers(qa);
+  const pb = findPlayers(qb);
+  
+  if (!pa || pa.length === 0 || !pb || pb.length === 0) {
+    document.getElementById('compareResult').innerHTML = '<p style="color:#cc0000">未找到球员，请检查名字</p>';
+    return;
+  }
+  const a = pa[0], b = pb[0];
+  
+  // 雷达图维度
+  const dims = [
+    ['进球', a.goals, b.goals], ['助攻', a.assists, b.assists],
+    ['G/90', a.G90, b.G90], ['xG', a.xG, b.xG],
+    ['核心依赖', a.core_dep, b.core_dep], ['综合评分', a.composite, b.composite],
+  ];
+  
+  const result = `
+    <div style="display:flex;gap:20px;flex-wrap:wrap">
+      <div style="flex:1;min-width:300px">
+        <h4 style="color:#e90052">${esc(a.web_name)}（${esc(a.team)}）</h4>
+        <table style="font-size:12px"><tbody>
+          ${dims.map(([name, va, vb]) => `<tr><td>${name}</td><td class="num" style="color:${va>vb?'#00aa00':va<vb?'#cc0000':'#333'}"><b>${fmt(va,2)}</b></td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <div style="flex:1;min-width:300px">
+        <canvas id="compareRadar" width="350" height="350" style="max-width:100%"></canvas>
+      </div>
+      <div style="flex:1;min-width:300px">
+        <h4 style="color:#00aa00">${esc(b.web_name)}（${esc(b.team)}）</h4>
+        <table style="font-size:12px"><tbody>
+          ${dims.map(([name, va, vb]) => `<tr><td>${name}</td><td class="num" style="color:${vb>va?'#00aa00':vb<va?'#cc0000':'#333'}"><b>${fmt(vb,2)}</b></td></tr>`).join('')}
+        </tbody></table>
+      </div>
+    </div>`;
+  document.getElementById('compareResult').innerHTML = result;
+  drawRadar(dims, a.web_name, b.web_name);
+}
+
+function drawRadar(dims, nameA, nameB) {
+  const canvas = document.getElementById('compareRadar');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const cx = 175, cy = 175, radius = 130;
+  const n = dims.length;
+  
+  ctx.clearRect(0, 0, 350, 350);
+  
+  // 画网格
+  for (let ring = 1; ring <= 4; ring++) {
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const angle = (i / n) * Math.PI * 2 - Math.PI / 2;
+      const r = radius * ring / 4;
+      const x = cx + r * Math.cos(angle);
+      const y = cy + r * Math.sin(angle);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#ddd';
+    ctx.stroke();
+  }
+  
+  // 轴线+标签
+  for (let i = 0; i < n; i++) {
+    const angle = (i / n) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle));
+    ctx.strokeStyle = '#eee';
+    ctx.stroke();
+    ctx.fillStyle = '#333';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(dims[i][0], cx + (radius + 15) * Math.cos(angle) - 10, cy + (radius + 15) * Math.sin(angle) + 3);
+  }
+  
+  // 数据多边形
+  function drawPoly(values, color) {
+    const max = Math.max(...values.map(v => Math.abs(v)), 1);
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const idx = i % n;
+      const angle = (idx / n) * Math.PI * 2 - Math.PI / 2;
+      const r = radius * (Math.abs(values[idx]) / max) * 0.9;
+      const x = cx + r * Math.cos(angle);
+      const y = cy + r * Math.sin(angle);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color + '55';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+  
+  drawPoly(dims.map(d => d[1]), '#e90052');
+  drawPoly(dims.map(d => d[2]), '#00aa00');
+}
+
+// ===== 数据导出 =====
+function exportCSV() {
+  if (!D.players) { alert('球员数据还在加载，请稍候再试'); return; }
+  const headers = ['球员','球队','位置','出场','进球','助攻','G/90','A/90','核心依赖','xG','效率差','状态指数','综合评分','进攻影响力/90','威胁/90','创造力效率','防守参与/90','失误风险','适配度','身价'];
+  const rows = D.players.map(p => [
+    p.web_name, p.team, p.position, Math.round(p.minutes||0), p.goals, p.assists,
+    p.G90, p.A90, p.core_dep, p.xG, p.eff_diff, p.form_index, p.composite,
+    p.attack_influence90, p.threat90, p.creativity_eff,
+    p.def_participation90, p.mistake_risk, p.fit_overall, p.cost
+  ]);
+  const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+  const blob = new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `英超球员数据_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ===== 深色模式 =====
+function toggleDark() {
+  const isDark = document.body.classList.toggle('dark-mode');
+  localStorage.setItem('football_dark', isDark ? '1' : '0');
+}
+function initDark() {
+  if (localStorage.getItem('football_dark') === '1') {
+    document.body.classList.add('dark-mode');
+  }
+}
+
+// ===== 内容中心（2026-12-02 已下线，页面隐藏；这里加保护，本地服务未启动也不报错） =====
+function renderContentCenter() {
+  const cardsEl = document.getElementById('contentCards');
+  if (!cardsEl) return;
+  cardsEl.innerHTML = '<p style="color:#999">内容中心已下线（2026-12-02 起内容线暂停）。</p>';
+}
+
+function renderLocalContent() {
+  // 使用 content_index.js 动态展示（每次流水线自动更新）
+  const idx = window.CONTENT_INDEX;
+  if (idx && idx.articles) {
+    // 合并所有内容（文章+前瞻+球探+球队+战术+转会）
+    const allContent = [
+      ...(idx.articles || []).map(a => ({...a, type: a.platform || '文章'})),
+      ...(idx.previews || []).map(a => ({...a, type: '前瞻'})),
+      ...(idx.scouts || []).map(a => ({...a, type: '球探'})),
+      ...(idx.teams || []).map(a => ({...a, type: '球队'})),
+      ...(idx.tactics || []).map(a => ({...a, type: '战术'})),
+      ...(idx.transfers || []).map(a => ({...a, type: '转会'})),
+    ];
+    const rows = allContent.map(a => `
+      <tr>
+        <td>${esc(a.title)}</td><td>${esc(a.type)}</td>
+        <td><code style="font-size:11px">${esc(a.file)}</code></td>
+        <td><button onclick="copyContentFile('${esc(a.file)}', event)" style="padding:3px 8px;border:1px solid #999;border-radius:4px;cursor:pointer;background:#fff">📋 复制</button></td>
+        <td>✅ 已生成</td>
+      </tr>`).join('');
+    document.getElementById('contentArticles').innerHTML = `
+      <table><thead><tr><th>标题</th><th>类型</th><th>文件</th><th>操作</th><th>状态</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" style="color:#999">暂无内容</td></tr>'}</tbody></table>`;
+  } else {
+    document.getElementById('contentArticles').innerHTML = '<p style="color:#999">内容索引未生成 — 运行流水线后自动生成</p>';
+  }
+  
+  // 深度研究报告
+  const reports = ['Chelsea','Arsenal','Man City','Liverpool','Brighton','Newcastle','Spurs','Man Utd'];
+  document.getElementById('contentReports').innerHTML = `
+    <table><thead><tr><th>球队</th><th>研究报告</th><th>保密级别</th></tr></thead>
+    <tbody>${reports.map(t => `<tr><td><b>${t}</b></td><td><code style="font-size:11px">${t}_深度研究报告_完整版.docx</code></td><td>🔒 内部</td></tr>`).join('')}
+    <tr><td colspan="3" style="color:#999;text-align:center">共20份（此处展示主要球队）</td></tr></tbody>
+  </table>`;
+}
+
+// 复制内容文件（通过更新服务读取）
+function copyContentFile(fileName, evt) {
+  const btn = evt && evt.target ? evt.target : (typeof event !== 'undefined' ? event.target : null);
+  const allArticles = window.CONTENT_INDEX || {};
+  const allFiles = [...(allArticles.articles||[]), ...(allArticles.previews||[]), ...(allArticles.scouts||[]), ...(allArticles.teams||[]), ...(allArticles.tactics||[]), ...(allArticles.transfers||[])];
+  const found = allFiles.find(a => a.file === fileName);
+  if (found && found.content) {
+    copyText(found.content, btn);
+  } else {
+    alert('本地无缓存内容');
+  }
+}
+
+// ===== 启动 =====
+// ===== 数据加载器 =====
+let _mlCache = null, _mlLoading = null;
+async function getPlayerMatches(id) {
+  if (!_mlCache) {
+    if (!_mlLoading) _mlLoading = fetch('match_log.json').then(r => r.json()).then(j => (_mlCache = j));
+    await _mlLoading;
+  }
+  return (_mlCache && _mlCache[id]) || [];
+}
+// ===== FPL 官方扩展字段：按球队分包，点开球员时才加载该队 =====
+const EXT_FILES = {"Arsenal":"arsenal","Aston Villa":"aston_villa","Bournemouth":"bournemouth","Brentford":"brentford","Brighton":"brighton","Chelsea":"chelsea","Coventry City":"coventry_city","Crystal Palace":"crystal_palace","Everton":"everton","Fulham":"fulham","Hull City":"hull_city","Ipswich Town":"ipswich_town","Leeds":"leeds","Liverpool":"liverpool","Man City":"man_city","Man Utd":"man_utd","Newcastle":"newcastle","Nott'm Forest":"nottm_forest","Spurs":"spurs","Sunderland":"sunderland"};
+const EXT_GROUPS = [
+  ['🏅 联赛排名', ['ict_index_rank','ppg_rank','selected_rank','influence_rank','threat_rank','creativity_rank','form_rank','cost_rank']],
+  ['💰 市场与身价', ['transfers_out','transfers_in','transfers_out_event','transfers_in_event','price_change_pct','price_change_start','value_form','value_season','selected_by_percent']],
+  ['📊 FPL 积分细节', ['bps','points_per_game','total_points','ict_index','bonus','event_points','dreamteam_count','in_dreamteam']],
+  ['⚽ 进攻效率', ['xG/90','xA/90','xG+xA/90','xGI','xG/90_FPL','xA/90_FPL','xGI/90_FPL','G/90','A/90','G+A/90','starts_per_90','own_goals','penalties_missed','penalties_saved']],
+  ['🛡️ 防守细节', ['goals_conceded','goals_conceded_per_90','expected_goals_conceded','expected_goals_conceded_per_90','defensive_contribution','defensive_contribution_per_90','clean_sheets_per_90','saves_per_90','red_cards']],
+  ['⚠️ 伤停与风险', ['injury_news','scout_risks','this_play_prob','next_play_prob']],
+  ['🏟️ 球队实力与其他', ['strength_overall_home','strength_overall_away','matches','player_id','player_name']]
+];
+const _extCache = {}, _extLoading = {};
+function getPlayerExt(team) {
+  const slug = EXT_FILES[team];
+  if (!slug) return Promise.resolve(null);
+  if (_extCache[slug]) return Promise.resolve(_extCache[slug]);
+  if (!_extLoading[slug]) {
+    _extLoading[slug] = fetch('ext/' + slug + '.json').then(r => r.json())
+      .then(j => { _extCache[slug] = j; return j; })
+      .catch(() => { _extLoading[slug] = null; return null; });
+  }
+  return _extLoading[slug];
+}
+function extDisplay(v) {
+  if (v === null || v === undefined || v === '' || v === 'None' || v === 'nan') return '-';
+  if (typeof v === 'number') return isNaN(v) ? '-' : (Math.round(v * 100) / 100);
+  if (typeof v === 'boolean') return v ? '是' : '否';
+  if (Array.isArray(v)) return v.length ? v.join('、') : '-';
+  if (typeof v === 'object') { const k = Object.keys(v); return k.length ? k.join('、') : '-'; }
+  const str = String(v).trim();
+  if (str === '[]' || str === '{}' || str === 'null' || str === 'None') return '-';
+  return str.length > 160 ? str.slice(0, 160) + '…' : str;
+}
+const EXT_PCT = ['this_play_prob', 'next_play_prob', 'selected_by_percent'];
+function extValue(k, v) {
+  if (EXT_PCT.indexOf(k) >= 0 && typeof v === 'number' && !isNaN(v)) {
+    return (Math.round(v * 10) / 10) + '%';
+  }
+  return extDisplay(v);
+}
+function renderExtFields(rec) {
+  if (!rec) return '';
+  let n = 0;
+  const blocks = EXT_GROUPS.map(function (g) {
+    const name = g[0], keys = g[1];
+    const rows = keys.filter(function (k) { return k in rec; });
+    if (!rows.length) return '';
+    n += rows.length;
+    return '<div class="section-title" style="font-size:13px;margin:12px 0 6px">' + name + '（' + rows.length + '项）</div>'
+      + '<div class="table-wrap"><table><tbody>'
+      + rows.map(function (k) {
+        const label = fieldLabel(k), desc = fieldDesc(k), t = fieldType(k);
+        const title = desc ? (label + '：' + desc + '（' + t + '）') : label;
+        return '<tr><td style="width:42%"><b class="raw-label" title="' + esc(title) + '">' + esc(label) + '</b></td>'
+          + '<td class="num">' + esc(String(extValue(k, rec[k]))) + '</td></tr>';
+      }).join('')
+      + '</tbody></table></div>';
+  }).join('');
+  if (!blocks) return '';
+  return '<div class="section-title" style="font-size:15px;margin-top:20px">📋 FPL 官方详细数据（' + n + ' 项）</div>' + blocks;
+}
+let _tmCache = null, _tmLoading = null;
+async function getTeamMatches(name) {
+  if (!_tmCache) {
+    if (!_tmLoading) _tmLoading = fetch('team_matches.json').then(r => r.json()).then(j => (_tmCache = j));
+    await _tmLoading;
+  }
+  return (_tmCache && _tmCache[name]) || [];
+}
+
+function unpackPlayers(d) {
+  if (d.players_packed && !d.players) {
+    const cols = d.players_packed.cols, rows = d.players_packed.rows;
+    d.players = rows.map(r => { const o = {}; for (let i = 0; i < cols.length; i++) o[cols[i]] = r[i]; return o; });
+  }
+  return d;
+}
+
+function showLoadError(err) {
+  document.body.insertAdjacentHTML('afterbegin',
+    '<div style="padding:16px;background:#ffecec;color:#900;font-family:sans-serif;font-size:14px">数据加载失败：' +
+    String(err) + '<br>请刷新页面重试。</div>');
+}
+
+let _playersLoading = null;
+function ensurePlayers() {
+  if (D && !D.players) {
+    if (!_playersLoading) {
+      _playersLoading = fetch('players.json').then(r => r.json()).then(j => {
+        D.players_packed = j.players_packed || D.players_packed;
+        unpackPlayers(D);
+      });
+    }
+    return _playersLoading;
+  }
+  return Promise.resolve();
+}
+
+fetch('core.json').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); })
+  .catch(showLoadError);
+</script>
+</body>
+</html>
