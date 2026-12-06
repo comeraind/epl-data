@@ -370,7 +370,7 @@ body.dark-mode .heat-cell { color: #fff; }
 <!-- 数据改为按需加载：data_core.json -->
 <script src="field_dict.js"></script>
 <script src="content_index.js"></script>
-<script src="team_adv.js?v=20261206c"></script>
+<script src="team_adv.js?v=202612062317"></script>
 <script>
 let D = null;
 const TEAM_COLORS = {
@@ -653,6 +653,7 @@ async function showPlayer(id) {
     ['💰 市场与身价', [
       ['累计转入', ex('transfers_in')], ['累计转出', ex('transfers_out')],
       ['本轮转入', ex('transfers_in_event')], ['本轮转出', ex('transfers_out_event')],
+      ['本轮身价变动', ex('price_change_event')],
       ['身价变动%', ex('price_change_pct')], ['赛季初身价变动', ex('price_change_start')],
       ['性价比(近期)', ex('value_form')], ['性价比(赛季)', ex('value_season')],
       ['玩家选择率', ex('selected_by_percent')],
@@ -1309,7 +1310,7 @@ function renderLocalContent() {
 let _mlCache = null, _mlLoading = null;
 async function getPlayerMatches(id) {
   if (!_mlCache) {
-    if (!_mlLoading) _mlLoading = fetch('match_log.json?v=20261206b').then(r => r.json()).then(j => (_mlCache = j));
+    if (!_mlLoading) _mlLoading = fetch('match_log.json?v=202612062317').then(r => r.json()).then(j => (_mlCache = j));
     await _mlLoading;
   }
   return (_mlCache && _mlCache[id]) || [];
@@ -1318,7 +1319,7 @@ async function getPlayerMatches(id) {
 const EXT_FILES = {"Arsenal":"arsenal","Aston Villa":"aston_villa","Bournemouth":"bournemouth","Brentford":"brentford","Brighton":"brighton","Chelsea":"chelsea","Coventry City":"coventry_city","Crystal Palace":"crystal_palace","Everton":"everton","Fulham":"fulham","Hull City":"hull_city","Ipswich Town":"ipswich_town","Leeds":"leeds","Liverpool":"liverpool","Man City":"man_city","Man Utd":"man_utd","Newcastle":"newcastle","Nott'm Forest":"nottm_forest","Spurs":"spurs","Sunderland":"sunderland"};
 const EXT_GROUPS = [
   ['🏅 联赛排名', ['ict_index_rank','ppg_rank','selected_rank','influence_rank','threat_rank','creativity_rank','form_rank','cost_rank']],
-  ['💰 市场与身价', ['transfers_out','transfers_in','transfers_out_event','transfers_in_event','price_change_pct','price_change_start','value_form','value_season','selected_by_percent']],
+  ['💰 市场与身价', ['transfers_out','transfers_in','transfers_out_event','transfers_in_event','price_change_event','price_change_pct','price_change_start','value_form','value_season','selected_by_percent']],
   ['📊 FPL 积分细节', ['bps','points_per_game','total_points','ict_index','bonus','event_points','dreamteam_count','in_dreamteam']],
   ['⚽ 进攻效率', ['xG/90','xA/90','xG+xA/90','xGI','xG/90_FPL','xA/90_FPL','xGI/90_FPL','G/90','A/90','G+A/90','starts_per_90','own_goals','penalties_missed','penalties_saved']],
   ['🛡️ 防守细节', ['goals_conceded','goals_conceded_per_90','expected_goals_conceded','expected_goals_conceded_per_90','defensive_contribution','defensive_contribution_per_90','clean_sheets_per_90','saves_per_90','red_cards']],
@@ -1331,7 +1332,7 @@ function getPlayerExt(team) {
   if (!slug) return Promise.resolve(null);
   if (_extCache[slug]) return Promise.resolve(_extCache[slug]);
   if (!_extLoading[slug]) {
-    _extLoading[slug] = fetch('ext/' + slug + '.json?v=20261206b').then(r => r.json())
+    _extLoading[slug] = fetch('ext/' + slug + '.json?v=202612062317').then(r => r.json())
       .then(j => { _extCache[slug] = j; return j; })
       .catch(() => { _extLoading[slug] = null; return null; });
   }
@@ -1378,7 +1379,7 @@ function renderExtFields(rec) {
 let _tmCache = null, _tmLoading = null;
 async function getTeamMatches(name) {
   if (!_tmCache) {
-    if (!_tmLoading) _tmLoading = fetch('team_matches.json?v=20261206b').then(r => r.json()).then(j => (_tmCache = j));
+    if (!_tmLoading) _tmLoading = fetch('team_matches.json?v=202612062317').then(r => r.json()).then(j => (_tmCache = j));
     await _tmLoading;
   }
   return (_tmCache && _tmCache[name]) || [];
@@ -1402,7 +1403,7 @@ let _playersLoading = null;
 function ensurePlayers() {
   if (D && !D.players) {
     if (!_playersLoading) {
-      _playersLoading = fetch('players.json?v=20261206b').then(r => r.json()).then(j => {
+      _playersLoading = fetch('players.json?v=202612062317').then(r => r.json()).then(j => {
         D.players_packed = j.players_packed || D.players_packed;
         unpackPlayers(D);
       });
@@ -1412,7 +1413,7 @@ function ensurePlayers() {
   return Promise.resolve();
 }
 
-fetch('core.json?v=20261206b').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); setTimeout(function(){ stampTableHeaders(); }, 0); })
+fetch('core.json?v=202612062317').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); setTimeout(function(){ stampTableHeaders(); }, 0); })
   .catch(showLoadError);
 </script>
 </body>
