@@ -333,6 +333,7 @@ body.dark-mode .heat-cell { color: #fff; }
 <!-- 数据改为按需加载：data_core.json -->
 <script src="field_dict.js"></script>
 <script src="content_index.js"></script>
+<script src="team_adv.js?v=20261206c"></script>
 <script>
 let D = null;
 const TEAM_COLORS = {
@@ -726,57 +727,225 @@ async function renderTeamDetail() {
   const team = D.teams.find(t => t.name === name);
   if (!team) return;
   const color = TEAM_COLORS[name] || '#333';
-  const style = team.style || {};
-  
+  const A = (window.TEAM_ADV && TEAM_ADV.teams[name]) || null;
+  const LG = (window.TEAM_ADV && TEAM_ADV.league) || null;
+
   const squad = D.players.filter(p => p.team === name).sort((a,b) => b.composite - a.composite).slice(0, 15);
   const _tm = await getTeamMatches(name);
-  
-  document.getElementById('teamDetail').innerHTML = `
-    <h2 style="color:${color}">${esc(team.name)} <small>${team.squad_size}名球员</small></h2>
-    <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:15px 0">
-      <div class="stat-card"><div class="label">积分</div><div class="value">${team.points}</div><div class="detail">${team.matches}场</div></div>
-      <div class="stat-card"><div class="label">胜/平/负</div><div class="value">${team.wins}/${team.draws}/${team.losses}</div></div>
-      <div class="stat-card"><div class="label">进/失</div><div class="value">${team.goals_for}:${team.goals_against}</div><div class="detail">净胜 ${team.gd>0?'+':''}${team.gd}</div></div>
-    </div>
-    <div class="section-title" style="font-size:15px">战术风格</div>
-    <div class="heatmap" style="margin-bottom:8px">
-      ${Object.entries(style).map(([k,v]) => {
-        if (v == null) {
-          return `<div class="heat-cell" style="background:rgba(56,0,60,0.05);color:#999">
-            <div class="h-name">${k}</div><span style="font-size:11px">无数据源</span></div>`;
-        }
-        const pct = Math.min(Math.max(Number(v||0),0),1)*100;
-        return `<div class="heat-cell" style="background:rgba(56,0,60,${0.2+pct*0.8})">
-          <div class="h-name">${k}</div>${fmt(v,3)}</div>`;
-      }).join('')}
-    </div>
-    <div style="font-size:11px;color:#999;margin-bottom:15px">说明：控球指数、定位球依赖度需要控球率与定位球事件数据，FPL 官方 API 不提供，故本页不展示这两项（不做假数据填充）</div>
-    ${(function(){
-      const tm = _tm;
-      if (!tm.length) return '';
-      const resColor = { W: '#1db954', D: '#888', L: '#e0245e' };
-      return `
-      <div class="section-title" style="font-size:15px">📈 逐轮走势（${tm.length} 场）</div>
+
+  if (!A) {
+    document.getElementById('teamDetail').innerHTML = '<div style="color:#999">球队深度数据加载中（team_adv.js 未就绪），请刷新页面。</div>';
+    return;
+  }
+
+  const B = A.basic, X = A.xg, S = A.split, F = A.form, SQ = A.squad, DF = A.defense;
+  const stat = (label, value, detail) => `<div class="stat-card"><div class="label">${label}</div><div class="value">${value}</div>${detail ? `<div class="detail">${detail}</div>` : ''}</div>`;
+
+  // 联赛排名徽章
+  const rk = (n, tot) => {
+    if (!n) return '';
+    const cls = n <= 4 ? 'badge-green' : n >= tot - 3 ? 'badge-red' : 'badge-orange';
+    return ` <span class="badge ${cls}" style="font-size:10px">第${n}</span>`;
+  };
+
+  // 主客对比条
+  const sideRow = (label, h, a, unit, higherBetter) => {
+    const mx = Math.max(Math.abs(h), Math.abs(a)) || 1;
+    const hw = Math.round(Math.abs(h) / mx * 100), aw = Math.round(Math.abs(a) / mx * 100);
+    const hBetter = higherBetter ? h > a : h < a;
+    return `<tr><td>${label}</td>
+      <td class="num" style="color:${hBetter ? '#1db954' : '#666'};font-weight:${hBetter?'bold':'normal'}">${h}${unit}</td>
+      <td style="padding:0 8px"><div style="display:flex;gap:2px">
+        <div style="flex:${hw};background:#5a1e5e;height:10px;border-radius:2px" title="主 ${h}"></div>
+        <div style="flex:${aw};background:#c2185b;height:10px;border-radius:2px" title="客 ${a}"></div>
+      </div></td>
+      <td class="num" style="color:${!hBetter ? '#1db954' : '#666'};font-weight:${!hBetter?'bold':'normal'}">${a}${unit}</td></tr>`;
+  };
+
+  // 近期状态
+  const resBadge = r => {
+    const c = { W: '#1db954', D: '#888', L: '#e0245e' }[r] || '#ccc';
+    return `<span style="display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:4px;background:${c};color:#fff;font-size:11px;font-weight:bold;margin-right:3px">${r === 'W' ? '胜' : r === 'D' ? '平' : r === 'L' ? '负' : '?'}</span>`;
+  };
+  const streakTxt = F.streak.type ? `<b>${F.streak.len}</b> 场${F.streak.type === 'W' ? '连胜' : F.streak.type === 'D' ? '连平' : '不胜'}` : '—';
+
+  // 累计积分走势（SVG 折线）
+  const chart = (() => {
+    const gw = A.trend.gw, cp = A.trend.cum_pts, cx = A.trend.cum_xg, cxa = A.trend.cum_xga;
+    if (!gw.length) return '';
+    const W = 640, H = 180, pad = 28;
+    const maxV = Math.max(cp[cp.length-1], cx[cx.length-1], cxa[cxa.length-1], 1);
+    const xOf = i => pad + (W - pad - 10) * (gw.length <= 1 ? 0.5 : i / (gw.length - 1));
+    const yOf = v => H - pad - (H - pad - 12) * (v / maxV);
+    const path = arr => arr.map((v, i) => `${i ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+    const dots = arr => arr.map((v, i) => `<circle cx="${xOf(i).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="3" fill="currentColor"/>`).join('');
+    const grid = [0, .25, .5, .75, 1].map(f => {
+      const y = yOf(maxV * f);
+      return `<line x1="${pad}" y1="${y}" x2="${W-10}" y2="${y}" stroke="#eee" stroke-width="1"/><text x="4" y="${y+4}" font-size="10" fill="#aaa">${(maxV*f).toFixed(0)}</text>`;
+    }).join('');
+    const xl = gw.map((g, i) => `<text x="${xOf(i).toFixed(1)}" y="${H-8}" font-size="9" fill="#aaa" text-anchor="middle">${g}</text>`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;color:#5a1e5e">
+      ${grid}${xl}
+      <path d="${path(cp)}" fill="none" stroke="#5a1e5e" stroke-width="2.5"/>${dots(cp)}
+      <path d="${path(cx)}" fill="none" stroke="#e0245e" stroke-width="2" stroke-dasharray="5,3"/>
+      <path d="${path(cxa)}" fill="none" stroke="#0288d1" stroke-width="2" stroke-dasharray="5,3"/>
+    </svg>
+    <div style="font-size:11px;color:#777;margin-top:6px">
+      <span style="color:#5a1e5e">■</span> 累计积分　<span style="color:#e0245e">—</span> 累计 xG　<span style="color:#0288d1">—</span> 累计 被xG
+    </div>`;
+  })();
+
+  // 分段趋势表
+  const winRows = A.trend.windows.map(w => {
+    const gd = w.gf - w.ga, xgd = w.xg - w.xga;
+    return `<tr><td>GW${w.gw_from}-${w.gw_to}</td><td class="num">${w.n}</td><td class="num"><b>${w.pts}</b></td>
+      <td class="num">${w.gf}:${w.ga}</td><td class="num" style="color:${gd>0?'#1db954':gd<0?'#e0245e':'#888'}">${gd>0?'+':''}${gd}</td>
+      <td class="num">${w.xg}</td><td class="num">${w.xga}</td>
+      <td class="num" style="color:${xgd>0?'#1db954':xgd<0?'#e0245e':'#888'}">${xgd>0?'+':''}${xgd.toFixed(2)}</td></tr>`;
+  }).join('');
+
+  // 位置分布
+  const POS_CN = { Goalkeepers: '门将', Defenders: '后卫', Midfielders: '中场', Forwards: '前锋' };
+  const posRows = Object.entries(SQ.by_pos).map(([k, v]) => {
+    const totalGoals = SQ.goals || 1;
+    const share = (v.goals / totalGoals * 100);
+    return `<tr><td>${POS_CN[k] || k}</td><td class="num">${v.count}</td>
+      <td class="num">${v.goals}</td><td class="num">${v.assists}</td>
+      <td><div style="display:flex;align-items:center;gap:6px"><div style="flex:1;background:#f0e6f0;height:8px;border-radius:4px;overflow:hidden"><div style="width:${share.toFixed(0)}%;background:#5a1e5e;height:8px"></div></div><span style="font-size:11px;color:#888">${share.toFixed(0)}%</span></div></td>
+      <td class="num">${v.minutes}</td><td class="num">${v.points}</td><td class="num">£${v.cost}m</td></tr>`;
+  }).join('');
+
+  // 战术风格条
+  const styleBars = Object.entries(A.style).map(([k, v]) => {
+    const pct = Math.min(Math.max(Number(v || 0), 0), 1) * 100;
+    const lvl = pct >= 67 ? '#c2185b' : pct >= 34 ? '#7b1fa2' : '#9e9e9e';
+    return `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><span>${k}</span><b style="color:${lvl}">${fmt(v,3)}</b></div>
+      <div style="background:#f0e6f0;height:7px;border-radius:4px;overflow:hidden"><div style="width:${pct}%;background:${lvl};height:7px"></div></div></div>`;
+  }).join('');
+
+  // 逐轮走势
+  const tmTable = (() => {
+    if (!_tm.length) return '';
+    const resColor = { W: '#1db954', D: '#888', L: '#e0245e' };
+    return `<div class="section-title" style="font-size:15px">📈 逐轮比赛明细（${_tm.length} 场）</div>
       <div class="scroll-hint">左右滑动查看更多</div>
       <div class="table-wrap"><table>
-        <thead><tr><th>轮次</th><th>对手</th><th>主客</th><th class="num">比分</th><th class="num">结果</th><th class="num">xG</th><th class="num">被xG</th></tr></thead>
-        <tbody>${tm.map(r => `<tr>
+        <thead><tr><th>轮次</th><th>对手</th><th>主客</th><th class="num">比分</th><th class="num">结果</th><th class="num">xG</th><th class="num">被xG</th><th class="num">xG差</th></tr></thead>
+        <tbody>${_tm.map(r => {
+          const xgd = (r.xg || 0) - (r.xga || 0);
+          return `<tr>
           <td>GW${r.gw}</td><td>${esc(r.opp)}</td><td>${r.ha === 'H' ? '主' : '客'}</td>
           <td class="num">${r.gf == null ? '—' : r.gf + '-' + (r.ga == null ? '—' : r.ga)}</td>
           <td class="num" style="color:${resColor[r.res] || '#888'};font-weight:bold">${r.res || '—'}</td>
-          <td class="num">${fmt(r.xg, 2)}</td><td class="num">${fmt(r.xga, 2)}</td></tr>`).join('')}</tbody>
-      </table></div>
-      <div style="font-size:11px;color:#999;margin:6px 0 15px">xG 为本队球员单场 xG 之和；被xG 为对手球员单场 xG 之和</div>`;
-    })()}
-    <div class="section-title" style="font-size:15px">核心球员（按综合评分）</div>
-      <div class="scroll-hint">左右滑动查看更多</div>
-      <div class="table-wrap freeze-col"><table><thead><tr><th>球员</th><th>位置</th><th class="num">进球</th><th class="num">助攻</th><th class="num">G/90</th><th class="num">核心依赖</th><th class="num">xG</th><th class="num">效率差</th><th class="num">综合评分</th></tr></thead>
+          <td class="num">${fmt(r.xg, 2)}</td><td class="num">${fmt(r.xga, 2)}</td>
+          <td class="num" style="color:${xgd>0?'#1db954':xgd<0?'#e0245e':'#888'}">${xgd>0?'+':''}${xgd.toFixed(2)}</td></tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+  })();
+
+  // 前 3 射手
+  const selfGoalShare = SQ.goal_concentration != null ? (SQ.goal_concentration * 100).toFixed(0) + '%' : '—';
+
+  document.getElementById('teamDetail').innerHTML = `
+    <h2 style="color:${color}">${esc(team.name)} <small>${team.squad_size}名球员 · 联赛第 ${B.position} 名</small></h2>
+
+    <div class="section-title" style="font-size:15px">📊 赛季概览</div>
+    <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:10px 0 15px">
+      ${stat('积分', B.points + rk(B.position, 20), B.matches + '场 · 场均 ' + B.ppg + '分')}
+      ${stat('胜/平/负', `${B.wins}/${B.draws}/${B.losses}`, '胜率 ' + (B.wins / B.matches * 100).toFixed(0) + '%')}
+      ${stat('进/失', `${B.gf}:${B.ga}`, '净胜 ' + (B.gd > 0 ? '+' : '') + B.gd)}
+      ${stat('场均进球', B.gf_per_game + rk(A.rank_gf, 20), '失球 '.concat(B.ga_per_game, rk(A.rank_ga, 20)))}
+    </div>
+
+    <div class="section-title" style="font-size:15px">🎯 进攻效率与预期（xG）</div>
+    <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:10px 0 12px">
+      ${stat('本赛季 xG', X.xg + rk(A.rank_xg, 20), X.xg_per_game + '/场')}
+      ${stat('本赛季 被xG', X.xga + rk(A.rank_xga, 20), X.xga_per_game + '/场')}
+      ${stat('xG 净差', (X.xg_diff > 0 ? '+' : '') + X.xg_diff + rk(A.rank_xgd, 20), X.xg_diff > 0 ? '整体压制对手' : '整体被压制')}
+      ${stat('实际进球 - xG', (X.goals_minus_xg > 0 ? '+' : '') + X.goals_minus_xg, X.goals_minus_xg > 0 ? '把握机会偏强' : '浪费机会偏多')}
+    </div>
+    <div class="card" style="font-size:12px;color:#666;line-height:1.7;padding:12px 15px">
+      <b>怎么看这几项：</b> xG（预期进球）= 根据射门位置与方式估算「本该进几个球」；被xG = 对手对我们的 xG（越低防守越好）。
+      <b>实际进球 - xG 为正</b>说明射门质量一般但进球效率高（可能运气好，之后可能回落）；<b>为负</b>说明机会不少但没把住（可能运气差，之后可能反弹）。
+      本页 xG 由本队球员单场 xG 之和推算，与官方 xG 口径略有差异，用于横向对比参考。
+    </div>
+
+    <div class="section-title" style="font-size:15px">🏠 主客场表现对比</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>指标</th><th class="num">主场</th><th style="text-align:center">主 vs 客</th><th class="num">客场</th></tr></thead>
+      <tbody>
+        ${sideRow('场均进球', S.home.gf_pg, S.away.gf_pg, '', true)}
+        ${sideRow('场均失球', S.home.ga_pg, S.away.ga_pg, '', false)}
+        ${sideRow('场均 xG', S.home.xg_pg, S.away.xg_pg, '', true)}
+        ${sideRow('场均 被xG', S.home.xga_pg, S.away.xga_pg, '', false)}
+        <tr><td>总积分</td><td class="num">${S.home.pts}</td><td></td><td class="num">${S.away.pts}</td></tr>
+      </tbody></table></div>
+    <div style="font-size:11px;color:#999;margin:6px 0 15px">主场 ${S.home.n} 场 / 客场 ${S.away.n} 场；绿色为占优的一方。</div>
+
+    <div class="section-title" style="font-size:15px">📉 近期状态</div>
+    <div class="card" style="padding:14px 18px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px">
+        <div><span style="font-size:12px;color:#888">最近 5 场</span><div style="margin-top:4px">${F.last5.map(resBadge).join('')}</div></div>
+        <div><span style="font-size:12px;color:#888">最近 5 场积分</span><div style="font-size:20px;font-weight:bold;color:#5a1e5e">${F.last5_pts}<span style="font-size:12px;color:#888">/15</span></div></div>
+        <div><span style="font-size:12px;color:#888">当前走势</span><div style="font-size:15px;margin-top:4px">${streakTxt}</div></div>
+        <div><span style="font-size:12px;color:#888">零封场次</span><div style="font-size:20px;font-weight:bold;color:#5a1e5e">${F.clean_sheets}<span style="font-size:12px;color:#888">/${B.matches}</span></div></div>
+        <div><span style="font-size:12px;color:#888">未进球场次</span><div style="font-size:20px;font-weight:bold;color:${F.blank_games > 4 ? '#e0245e' : '#5a1e5e'}">${F.blank_games}<span style="font-size:12px;color:#888">/${B.matches}</span></div></div>
+      </div>
+      <div style="font-size:11px;color:#999">「未进球场次」指全队一场都没进球的比赛数量，越少越稳定。</div>
+    </div>
+
+    <div class="section-title" style="font-size:15px">📈 赛季走势（累计积分 / 累计 xG / 累计 被xG）</div>
+    <div class="card" style="padding:12px 16px">${chart}</div>
+
+    <div class="section-title" style="font-size:15px">🧩 分段表现（每 5 轮一段）</div>
+    <div class="scroll-hint">左右滑动查看更多</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>轮次区间</th><th class="num">场次</th><th class="num">积分</th><th class="num">进:失</th><th class="num">净胜</th><th class="num">xG</th><th class="num">被xG</th><th class="num">xG差</th></tr></thead>
+      <tbody>${winRows}</tbody></table></div>
+    <div style="font-size:11px;color:#999;margin:6px 0 15px">看哪一段打得最好、哪一段掉链子，不受单场运气干扰。</div>
+
+    <div class="section-title" style="font-size:15px">🏅 阵容结构与投入产出</div>
+    <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:10px 0 12px">
+      ${stat('阵容总身价', '£' + SQ.cost + 'm', SQ.by_pos.Defenders.count + SQ.by_pos.Midfielders.count + SQ.by_pos.Forwards.count + SQ.by_pos.Goalkeepers.count + ' 人合计')}
+      ${stat('FPL 总积分', SQ.points, '每百万身价 ' + SQ.pts_per_million + ' 分')}
+      ${stat('进球集中度', selfGoalShare, '前 3 射手占全队进球比')}
+      ${stat('主力占比', (SQ.core11_share * 100).toFixed(0) + '%', '出场最多的 11 人占全队时间')}
+    </div>
+    <div class="scroll-hint">左右滑动查看更多</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>位置</th><th class="num">人数</th><th class="num">进球</th><th class="num">助攻</th><th>占全队进球</th><th class="num">总出场分钟</th><th class="num">FPL积分</th><th class="num">身价</th></tr></thead>
+      <tbody>${posRows}</tbody></table></div>
+    <div style="font-size:11px;color:#999;margin:6px 0 15px">
+      进球集中度越高 = 越依赖少数人进球（有风险）；主力占比越高 = 阵容越固定（轮换少）。
+      前 3 射手：${SQ.top3.map(t => `${esc(t.name)}（${t.goals}球）`).join('、')}
+    </div>
+
+    <div class="section-title" style="font-size:15px">🛡️ 防守与纪律（全队合计）</div>
+    <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin:10px 0 15px">
+      ${stat('抢断', DF.tackles)}
+      ${stat('解围', DF.clearances)}
+      ${stat('球权回收', DF.recoveries)}
+      ${stat('扑救', DF.saves)}
+      ${stat('黄牌', DF.yellow, DF.yellow > 25 ? '偏多' : '正常')}
+    </div>
+    <div style="font-size:11px;color:#999;margin:-8px 0 15px">以上为全队球员数据累加（不是场均），用于横向对比各队防守强度与纪律性。</div>
+
+    <div class="section-title" style="font-size:15px">🎨 战术风格（6 维）</div>
+    <div class="card" style="padding:14px 18px">${styleBars}</div>
+    <div style="font-size:11px;color:#999;margin:6px 0 15px">数值 0–1，越高越偏向该风格。控球率与定位球细分数据 FPL 官方不提供，故不展示。</div>
+
+    ${tmTable}
+
+    <div class="section-title" style="font-size:15px">⭐ 核心球员（按综合评分前 15）</div>
+    <div class="scroll-hint">左右滑动查看更多</div>
+    <div class="table-wrap freeze-col"><table><thead><tr><th>球员</th><th>位置</th><th class="num">进球</th><th class="num">助攻</th><th class="num">G/90</th><th class="num">核心依赖</th><th class="num">xG</th><th class="num">效率差</th><th class="num">综合评分</th></tr></thead>
     <tbody>${squad.map(p => `<tr onclick="showPlayer(${p.id})" style="cursor:pointer">
       <td><b>${esc(p.web_name)}</b></td><td>${esc(p.position)}</td><td class="num">${p.goals}</td>
       <td class="num">${p.assists}</td><td class="num">${fmt(p.G90)}</td><td class="num">${badgeDep(p.core_dep)}</td>
       <td class="num">${fmt(p.xG)}</td><td class="num">${badge(p.eff_diff)}</td>
       <td class="num"><b>${fmt(p.composite)}</b></td></tr>`).join('')}
-    </tbody></table></div>`;
+    </tbody></table></div>
+  `;
 }
 
 // ===== 战术热力图 =====
