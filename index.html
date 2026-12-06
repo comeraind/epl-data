@@ -483,7 +483,7 @@ function renderSummary() {
   const s = D.summary;
   const cards = [
     ['球员总数', s.total_players, '20支球队'],
-    ['联赛总进球', s.total_goals, '全联盟'],
+    ['球员进球合计', s.total_goals, '累计，含进行中的 GW14'],
     ['总助攻', s.total_assists, '全联盟'],
     ['最佳射手', s.top_scorer, s.top_scorer_goals + '球'],
     ['平均核心依赖', fmt(s.avg_core_dep,3), '全队之和=1.0'],
@@ -710,6 +710,7 @@ async function showPlayer(id) {
     <h2 style="color:${color}">${esc(p.name)} <small>(${esc(p.web_name)})</small></h2>
     <p style="color:#666;margin:5px 0">${esc(p.team)} · ${esc(p.position)} · ${esc(p.position === "Goalkeepers" ? "门将" : p.position === "Defenders" ? "后卫" : p.position === "Midfielders" ? "中场" : "前锋")}</p>
     <div class="scroll-hint">左右滑动查看更多</div>
+    ${p.minutes < 300 ? '<div style="background:#fff4e5;border-left:4px solid #f5a623;padding:8px 10px;margin:8px 0;font-size:12px;line-height:1.5">⚠️ 该球员本赛季仅出场 <b>' + Math.round(p.minutes||0) + ' 分钟</b>（不足 300 分钟）。下面「每 90 分钟」类指标（G/90、xA/90、进攻影响力/90 等）是按极少样本折算出来的，<b>数值会显得特别夸张，不代表真实水平</b>，请谨慎参考。进球、助攻、积分等累计类数据不受此影响。</div>' : ''}
     ${groupHtml}
     ${matchHtml}`;
   document.getElementById('modal').style.display = 'flex';
@@ -760,6 +761,11 @@ function renderRankings() {
       return `<tr class="${i<3?'pos1':''}"><td>${i+1}</td><td><b>${esc(p.web_name)}</b></td>
         <td style="color:${color}">${esc(p.team)}</td><td>${esc(p.position)}</td><td class="num">${val}</td></tr>`;
     }).join('');
+    if (list.length < 20) {
+      const b = document.getElementById('rankBody-' + k);
+      b.insertAdjacentHTML('afterend',
+        `<div style="font-size:12px;opacity:.65;padding:8px 2px">本榜仅 ${list.length} 人达到「出场 ≥300 分钟」门槛，未满 20 人是真实情况，未用低出场样本补位。</div>`);
+    }
   });
   
   document.querySelectorAll('#rankTabs button').forEach(btn => {
@@ -1042,6 +1048,18 @@ function renderSystemStatus() {
   const doneRounds = Object.keys(byEvent).filter(e => byEvent[e].every(f => f.finished)).map(Number);
   const fxRound = doneRounds.length ? Math.max(...doneRounds) : '—';
   parts.push(`📅 赛程已结束: <b>GW${fxRound}</b>`);
+  // 进行中的轮次（已开打但未完赛）：FPL 官方数据是逐场滚动的，必须说明
+  const liveRounds = Object.keys(byEvent).map(Number).filter(e => {
+    const fs = byEvent[e];
+    const started = fs.filter(f => f.home_goals !== null && f.home_goals !== undefined && !f.finished).length;
+    return started > 0 && !fs.every(f => f.finished);
+  });
+  if (liveRounds.length) {
+    const lr = Math.max(...liveRounds);
+    const fs = byEvent[lr];
+    const startedCnt = fs.filter(f => (f.home_goals !== null && f.home_goals !== undefined)).length;
+    parts.push(`🔴 进行中: <b>GW${lr}</b>（${startedCnt}/${fs.length} 场已开打、待官方确认完赛，该轮球员数据仍在滚动更新）`);
+  }
   let estPlayerRound = '—';
   const players = D.players || [];
   if (players.length > 0) {
