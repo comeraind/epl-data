@@ -379,10 +379,10 @@ function isSelfField(key) {
   const selfCols = ['G/90','A/90','xG/90','xA/90','G+A/90','xG+xA/90','射门转化率','传球成功率',
     '球队G/90','核心依赖指数','效率差','状态指数','综合评分','队内G/90分位',
     'xG差','xA差','进攻影响力/90','威胁强度/90','创造力效率','xG转化率','组织贡献指数',
-    '进攻参与度','BPS效率','防守参与度/90','防守贡献率','失误风险','预期失球效率',
-    '高压指数','控球指数','高位逼抢指数','低位防守指数','地面传导指数','长传冲吊指数',
-    '定位球依赖度','转换速度指数','适配_高压','适配_高位逼抢','适配_地面传导',
-    '适配_定位球','适配_转换速度','适配_整体'];
+    '进攻参与度','防守参与度/90','防守贡献率','失误风险','预期失球效率',
+    '高压指数','高位逼抢指数','低位防守指数','地面传导指数','长传冲吊指数',
+    '转换速度指数','适配_高压','适配_高位逼抢','适配_地面传导',
+    '适配_转换速度','适配_整体'];
   return selfCols.includes(key);
 }
 // 值显示：空值显示"-"
@@ -521,10 +521,10 @@ async function showPlayer(id) {
   // 自研指标集合（带标记）
   const SELF_KEYS = new Set(['core_dep','eff_diff','form_index','attack_share','composite','team_percentile',
     'xG_diff','xA_diff','attack_influence90','threat90','creativity_eff','xg_conversion','org_contribution',
-    'attack_participation','bps_eff','def_participation90','def_contribution','mistake_risk','xg_conceded_eff',
-    'style_press','style_possession','style_high_press','style_low_block','style_ground',
-    'style_long_ball','style_set_piece','style_transition','fit_press','fit_high_press','fit_ground',
-    'fit_set_piece','fit_transition','fit_overall','team_G90','shot_conv','pass_acc','G90','A90','xG90','xA90','G+A90','xG+xA90']);
+    'attack_participation','def_participation90','def_contribution','mistake_risk','xg_conceded_eff',
+    'style_press','style_high_press','style_low_block','style_ground',
+    'style_long_ball','style_transition','fit_press','fit_high_press','fit_ground',
+    'fit_transition','fit_overall','team_G90','shot_conv','pass_acc','G90','A90','xG90','xA90','G+A90','xG+xA90']);
   // 生成表格行：自研指标加标记，空值显示"-"
   function detRow(k, v, isSelf) {
     const cls = isSelf ? 'self-label' : '';
@@ -564,19 +564,19 @@ async function showPlayer(id) {
       ['进攻影响力/90', fmt(p.attack_influence90,1), true], ['威胁强度/90', fmt(p.threat90,1), true],
       ['创造力效率', fmt(p.creativity_eff,2), true], ['xG转化率', fmt(p.xg_conversion,2), true],
       ['组织贡献指数', fmt(p.org_contribution,2), true], ['进攻参与度', fmt(p.attack_participation,2), true],
-      ['BPS效率', fmt(p.bps_eff,2), true], ['防守参与度/90', fmt(p.def_participation90,1), true],
+      ['防守参与度/90', fmt(p.def_participation90,1), true],
       ['防守贡献率', fmt(p.def_contribution,3), true], ['失误风险', fmt(p.mistake_risk,2), true],
       ['预期失球效率', fmt(p.xg_conceded_eff,2), true],
     ], true, false],
     ['⚽ 球队风格(本队)', [
-      ['高压指数', fmt(p.style_press,3), true], ['控球指数', fmt(p.style_possession,3), true],
+      ['高压指数', fmt(p.style_press,3), true],
       ['高位逼抢', fmt(p.style_high_press,3), true], ['低位防守', fmt(p.style_low_block,3), true],
       ['地面传导', fmt(p.style_ground,3), true], ['长传冲吊', fmt(p.style_long_ball,3), true],
       ['转换速度', fmt(p.style_transition,3), true],
     ], true, false],
     ['🤝 战术适配度', [
       ['适配_高压', fmt(p.fit_press,3), true], ['适配_高位逼抢', fmt(p.fit_high_press,3), true],
-      ['适配_地面传导', fmt(p.fit_ground,3), true], ['适配_定位球', fmt(p.fit_set_piece,3), true],
+      ['适配_地面传导', fmt(p.fit_ground,3), true],
       ['适配_转换速度', fmt(p.fit_transition,3), true], ['适配_整体', fmt(p.fit_overall,3), true],
     ], true, false],
     // 与「基础数据」重复的每90项已移除，此处只放基础区没有的官方口径
@@ -750,7 +750,7 @@ async function renderTeamDetail() {
           <div class="h-name">${k}</div>${fmt(v,3)}</div>`;
       }).join('')}
     </div>
-    <div style="font-size:11px;color:#999;margin-bottom:15px">控球指数、定位球依赖度需要控球率与定位球事件数据，FPL 官方 API 不提供，故留空不填 0</div>
+    <div style="font-size:11px;color:#999;margin-bottom:15px">说明：控球指数、定位球依赖度需要控球率与定位球事件数据，FPL 官方 API 不提供，故本页不展示这两项（不做假数据填充）</div>
     ${(function(){
       const tm = _tm;
       if (!tm.length) return '';
@@ -770,18 +770,18 @@ async function renderTeamDetail() {
     })()}
     <div class="section-title" style="font-size:15px">核心球员（按综合评分）</div>
       <div class="scroll-hint">左右滑动查看更多</div>
-      <div class="table-wrap freeze-col"><table><thead><tr><th>球员</th><th>位置</th><th class="num">进球</th><th class="num">助攻</th><th class="num">G/90</th><th class="num">核心依赖</th><th class="num">xG</th><th class="num">效率差</th><th class="num">射门</th><th class="num">综合评分</th></tr></thead>
+      <div class="table-wrap freeze-col"><table><thead><tr><th>球员</th><th>位置</th><th class="num">进球</th><th class="num">助攻</th><th class="num">G/90</th><th class="num">核心依赖</th><th class="num">xG</th><th class="num">效率差</th><th class="num">综合评分</th></tr></thead>
     <tbody>${squad.map(p => `<tr onclick="showPlayer(${p.id})" style="cursor:pointer">
       <td><b>${esc(p.web_name)}</b></td><td>${esc(p.position)}</td><td class="num">${p.goals}</td>
       <td class="num">${p.assists}</td><td class="num">${fmt(p.G90)}</td><td class="num">${badgeDep(p.core_dep)}</td>
-      <td class="num">${fmt(p.xG)}</td><td class="num">${badge(p.eff_diff)}</td><td class="num">${p.shots||0}</td>
+      <td class="num">${fmt(p.xG)}</td><td class="num">${badge(p.eff_diff)}</td>
       <td class="num"><b>${fmt(p.composite)}</b></td></tr>`).join('')}
     </tbody></table></div>`;
 }
 
 // ===== 战术热力图 =====
 function renderTactics() {
-  const dims = ['高压指数','控球指数','高位逼抢指数','低位防守指数','地面传导指数','长传冲吊指数','转换速度指数'];
+  const dims = ['高压指数','高位逼抢指数','低位防守指数','地面传导指数','长传冲吊指数','转换速度指数'];
   const cells = D.teams.flatMap(t => dims.map(d => {
     const raw = (t.style||{})[d];
     const v = raw == null ? null : Number(raw);
@@ -837,7 +837,7 @@ function renderSystemStatus() {
     }
   }
   parts.push(`🧮 球员数据约覆盖: <b>GW${estPlayerRound}</b>`);
-  const _rawN = (D.players_packed && D.players_packed.cols ? D.players_packed.cols.length : 0) + 57;
+  const _rawN = (D.players_packed && D.players_packed.cols ? D.players_packed.cols.length : 0) + 57;  // cols 仍含 3 个全空列，实际展示见球员详情
   const _dictN = Object.keys(window.FIELD_DICT || {}).length;
   parts.push(`🧠 字段: 页面显示 <b>${_rawN}</b> 个（字典收录 ${_dictN} 条中文说明）`);
   parts.push(`📅 数据生成时间: <b>${D.summary.updated || '自动生成'}</b>`);
