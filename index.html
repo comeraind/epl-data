@@ -312,7 +312,7 @@ body.dark-mode .heat-cell { color: #fff; }
       <button data-rank="attack_influence">💪 进攻影响力榜</button>
       <button data-rank="threat">⚡ 威胁强度榜</button>
       <button data-rank="creativity_eff">🧠 创造力效率榜</button>
-      <button data-rank="xg_conversion">🎯 xG转化率榜</button>
+      <button data-rank="xg_conversion">🎯 xG转化倍数榜</button>
       <button data-rank="def_participation">🛡️ 防守参与榜</button>
       <button data-rank="mistake_risk">⚠️ 失误风险榜</button>
       <button data-rank="ict">📊 ICT榜</button>
@@ -370,7 +370,7 @@ body.dark-mode .heat-cell { color: #fff; }
 <!-- 数据改为按需加载：data_core.json -->
 <script src="field_dict.js"></script>
 <script src="content_index.js"></script>
-<script src="team_adv.js?v=202612070015"></script>
+<script src="team_adv.js?v=202612070028"></script>
 <script>
 let D = null;
 const TEAM_COLORS = {
@@ -385,6 +385,8 @@ const TEAM_COLORS = {
 
 // ===== 工具函数 =====
 // ===== 移动端：把表头文字带到每个单元格，便于卡片式显示 =====
+// 倍数格式化：值为空显示 -，否则保留 2 位并附 x
+function xb(v) { return v == null ? '-' : (Math.round(v * 100) / 100) + 'x'; }
 function stampTableHeaders(root) {
   const scope = root || document;
   scope.querySelectorAll('table').forEach(tb => {
@@ -432,11 +434,11 @@ function fieldType(key) {
 function isSelfField(key) {
   const selfCols = ['G/90','A/90','xG/90','xA/90','G+A/90','xG+xA/90','射门转化率','传球成功率',
     '球队G/90','核心依赖指数','效率差','状态指数','综合评分','队内G/90分位',
-    'xG差','xA差','进攻影响力/90','威胁强度/90','创造力效率','xG转化率','组织贡献指数',
+    'xG差','xA差','进攻影响力/90','威胁强度/90','创造力效率','xG转化倍数','组织贡献指数',
     '进攻参与度','防守参与度/90','防守贡献率','失误风险','预期失球效率',
     '高压指数','高位逼抢指数','低位防守指数','地面传导指数','长传冲吊指数',
     '转换速度指数','适配_高压','适配_高位逼抢','适配_地面传导',
-    '适配_转换速度','适配_整体'];
+    '适配_整体'];
   return selfCols.includes(key);
 }
 // 值显示：空值显示"-"
@@ -576,7 +578,7 @@ async function showPlayer(id) {
     'attack_participation','def_participation90','def_contribution','mistake_risk','xg_conceded_eff',
     'style_press','style_high_press','style_low_block','style_ground',
     'style_long_ball','style_transition','fit_press','fit_high_press','fit_ground',
-    'fit_transition','fit_overall','team_G90','shot_conv','pass_acc','G90','A90','xG90','xA90','G+A90','xG+xA90']);
+    'fit_overall','team_G90','shot_conv','pass_acc','G90','A90','xG90','xA90','G+A90','xG+xA90']);
   // 生成表格行：自研指标加标记，空值显示"-"
   function detRow(k, v, isSelf) {
     const cls = isSelf ? 'self-label' : '';
@@ -614,7 +616,7 @@ async function showPlayer(id) {
     ], true, false],
     ['🧠 战术指标 T1-T12', [
       ['进攻影响力/90', fmt(p.attack_influence90,1), true], ['威胁强度/90', fmt(p.threat90,1), true],
-      ['创造力效率', fmt(p.creativity_eff,2), true], ['xG转化率', fmt(p.xg_conversion,2), true],
+      ['创造力效率', fmt(p.creativity_eff,2), true], ['xG转化倍数', xb(p.xg_conversion), true],
       ['组织贡献指数', fmt(p.org_contribution,2), true], ['进攻参与度', fmt(p.attack_participation,2), true],
       ['防守参与度/90', fmt(p.def_participation90,1), true],
       ['防守贡献率', fmt(p.def_contribution,3), true], ['失误风险', fmt(p.mistake_risk,2), true],
@@ -629,7 +631,7 @@ async function showPlayer(id) {
     ['🤝 战术适配度', [
       ['适配_高压', fmt(p.fit_press,3), true], ['适配_高位逼抢', fmt(p.fit_high_press,3), true],
       ['适配_地面传导', fmt(p.fit_ground,3), true],
-      ['适配_转换速度', fmt(p.fit_transition,3), true], ['适配_整体', fmt(p.fit_overall,3), true],
+      ['适配_整体', fmt(p.fit_overall,3), true],
     ], true, false],
     // 与「基础数据」重复的每90项已移除，此处只放基础区没有的官方口径
     ['🎯 FPL 官方进攻与效率', [
@@ -726,7 +728,7 @@ function renderRankings() {
     'xG': '🧮 xG榜', 'xG_diff': '🔄 xG差榜（超产）', 'xA_diff': '🔁 xA差榜（超产）',
     'form_index': '🔥 状态指数榜', 'attack_influence': '💪 进攻影响力/90榜',
     'threat': '⚡ 威胁强度/90榜', 'creativity_eff': '🧠 创造力效率榜',
-    'xg_conversion': '🎯 xG转化率榜', 'def_participation': '🛡️ 防守参与/90榜',
+    'xg_conversion': '🎯 xG转化倍数榜', 'def_participation': '🛡️ 防守参与/90榜',
     'mistake_risk': '⚠️ 失误风险榜', 'ict': '📊 ICT指数榜'
   };
   // 显示字段映射
@@ -756,7 +758,8 @@ function renderRankings() {
       if (k === 'core_dep') val = badgeDep(p.core_dep);
       else if (k === 'efficiency' || k === 'xG_diff' || k === 'xA_diff') val = badge(p[field]);
       else if (k === 'composite') val = fmt(p[field], 3);
-      else if (k === 'form_index' || k === 'creativity_eff' || k === 'xg_conversion' || k === 'ict') val = fmt(p[field], 2);
+      else if (k === 'xg_conversion') val = (p[field] == null ? '-' : fmt(p[field], 2) + 'x');
+else if (k === 'form_index' || k === 'creativity_eff' || k === 'ict') val = fmt(p[field], 2);
       else val = fmt(p[field], 2);
       return `<tr class="${i<3?'pos1':''}"><td>${i+1}</td><td><b>${esc(p.web_name)}</b></td>
         <td style="color:${color}">${esc(p.team)}</td><td>${esc(p.position)}</td><td class="num">${val}</td></tr>`;
@@ -764,7 +767,9 @@ function renderRankings() {
     if (list.length < 20) {
       const b = document.getElementById('rankBody-' + k);
       b.insertAdjacentHTML('afterend',
-        `<div style="font-size:12px;opacity:.65;padding:8px 2px">本榜仅 ${list.length} 人达到「出场 ≥300 分钟」门槛，未满 20 人是真实情况，未用低出场样本补位。</div>`);
+                (k === 'xg_conversion'
+          ? `<div style="font-size:12px;opacity:.65;padding:8px 2px">本榜只收录「出场 ≥300 分钟、进球 ≥2 且 xG ≥1.0」的球员，共 ${list.length} 人。xG 太小时倍数会被放大失真（例：1 球 / 0.05 xG = 20x），故设此门槛。</div>`
+          : `<div style="font-size:12px;opacity:.65;padding:8px 2px">本榜仅 ${list.length} 人达到「出场 ≥300 分钟」门槛，未满 20 人是真实情况，未用低出场样本补位。</div>`));
     }
   });
   
@@ -1328,7 +1333,7 @@ function renderLocalContent() {
 let _mlCache = null, _mlLoading = null;
 async function getPlayerMatches(id) {
   if (!_mlCache) {
-    if (!_mlLoading) _mlLoading = fetch('match_log.json?v=202612070015').then(r => r.json()).then(j => (_mlCache = j));
+    if (!_mlLoading) _mlLoading = fetch('match_log.json?v=202612070028').then(r => r.json()).then(j => (_mlCache = j));
     await _mlLoading;
   }
   return (_mlCache && _mlCache[id]) || [];
@@ -1350,7 +1355,7 @@ function getPlayerExt(team) {
   if (!slug) return Promise.resolve(null);
   if (_extCache[slug]) return Promise.resolve(_extCache[slug]);
   if (!_extLoading[slug]) {
-    _extLoading[slug] = fetch('ext/' + slug + '.json?v=202612070015').then(r => r.json())
+    _extLoading[slug] = fetch('ext/' + slug + '.json?v=202612070028').then(r => r.json())
       .then(j => { _extCache[slug] = j; return j; })
       .catch(() => { _extLoading[slug] = null; return null; });
   }
@@ -1397,7 +1402,7 @@ function renderExtFields(rec) {
 let _tmCache = null, _tmLoading = null;
 async function getTeamMatches(name) {
   if (!_tmCache) {
-    if (!_tmLoading) _tmLoading = fetch('team_matches.json?v=202612070015').then(r => r.json()).then(j => (_tmCache = j));
+    if (!_tmLoading) _tmLoading = fetch('team_matches.json?v=202612070028').then(r => r.json()).then(j => (_tmCache = j));
     await _tmLoading;
   }
   return (_tmCache && _tmCache[name]) || [];
@@ -1421,7 +1426,7 @@ let _playersLoading = null;
 function ensurePlayers() {
   if (D && !D.players) {
     if (!_playersLoading) {
-      _playersLoading = fetch('players.json?v=202612070015').then(r => r.json()).then(j => {
+      _playersLoading = fetch('players.json?v=202612070028').then(r => r.json()).then(j => {
         D.players_packed = j.players_packed || D.players_packed;
         unpackPlayers(D);
       });
@@ -1431,7 +1436,7 @@ function ensurePlayers() {
   return Promise.resolve();
 }
 
-fetch('core.json?v=202612070015').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); setTimeout(function(){ stampTableHeaders(); }, 0); })
+fetch('core.json?v=202612070028').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); setTimeout(function(){ stampTableHeaders(); }, 0); })
   .catch(showLoadError);
 </script>
 </body>
