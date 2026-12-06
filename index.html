@@ -1200,7 +1200,7 @@ function copyContentFile(fileName, evt) {
 let _mlCache = null, _mlLoading = null;
 async function getPlayerMatches(id) {
   if (!_mlCache) {
-    if (!_mlLoading) _mlLoading = fetch('match_log.json').then(r => r.json()).then(j => (_mlCache = j));
+    if (!_mlLoading) _mlLoading = fetch('match_log.json?v=20261206b').then(r => r.json()).then(j => (_mlCache = j));
     await _mlLoading;
   }
   return (_mlCache && _mlCache[id]) || [];
@@ -1222,7 +1222,7 @@ function getPlayerExt(team) {
   if (!slug) return Promise.resolve(null);
   if (_extCache[slug]) return Promise.resolve(_extCache[slug]);
   if (!_extLoading[slug]) {
-    _extLoading[slug] = fetch('ext/' + slug + '.json').then(r => r.json())
+    _extLoading[slug] = fetch('ext/' + slug + '.json?v=20261206b').then(r => r.json())
       .then(j => { _extCache[slug] = j; return j; })
       .catch(() => { _extLoading[slug] = null; return null; });
   }
@@ -1269,7 +1269,7 @@ function renderExtFields(rec) {
 let _tmCache = null, _tmLoading = null;
 async function getTeamMatches(name) {
   if (!_tmCache) {
-    if (!_tmLoading) _tmLoading = fetch('team_matches.json').then(r => r.json()).then(j => (_tmCache = j));
+    if (!_tmLoading) _tmLoading = fetch('team_matches.json?v=20261206b').then(r => r.json()).then(j => (_tmCache = j));
     await _tmLoading;
   }
   return (_tmCache && _tmCache[name]) || [];
@@ -1293,7 +1293,7 @@ let _playersLoading = null;
 function ensurePlayers() {
   if (D && !D.players) {
     if (!_playersLoading) {
-      _playersLoading = fetch('players.json').then(r => r.json()).then(j => {
+      _playersLoading = fetch('players.json?v=20261206b').then(r => r.json()).then(j => {
         D.players_packed = j.players_packed || D.players_packed;
         unpackPlayers(D);
       });
@@ -1303,7 +1303,7 @@ function ensurePlayers() {
   return Promise.resolve();
 }
 
-fetch('core.json').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); })
+fetch('core.json?v=20261206b').then(r => r.json()).then(j => { D = unpackPlayers(j); init(); })
   .catch(showLoadError);
 </script>
 </body>
